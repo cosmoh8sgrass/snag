@@ -1,0 +1,562 @@
+import { Renderer, type ActionEvent } from "@openuidev/react-lang";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { Health, Receipt, Session } from "../shared/types";
+import { callTool, getGames, getHealth, openSession, streamScreen } from "./lib/api";
+import { formatMoney, timeLeft } from "./lib/format";
+import { GameStore, HaulContext, type Haul } from "./library/context";
+import { library } from "./library";
+import { Icon } from "./library/parts";
+
+type Screen = {
+  id: number;
+  question: string;
+  program: string;
+  streaming: boolean;
+  source: "model" | "planner" | null;
+  notice: string;
+  error: string;
+  receipts: Receipt[];
+  /** $variables the shopper changed, so a follow-up knows what they are looking at. */
+  state: Record<string, unknown>;
+};
+
+const REGIONS: [string, string][] = [
+  ["US", "United States"],
+  ["IN", "India"],
+  ["GB", "United Kingdom"],
+  ["DE", "Eurozone"],
+  ["CA", "Canada"],
+  ["AU", "Australia"],
+  ["BR", "Brazil"],
+  ["JP", "Japan"],
+  ["KR", "South Korea"],
+  ["PL", "Poland"],
+  ["TR", "Türkiye"],
+  ["MX", "Mexico"],
+];
+
+/** Tools that cost nothing still get a receipt line, so the shopper sees where every number came from. */
+const FREE_SOURCES: Record<string, { label: string; provider: string }> = {
+  wishlist: { label: "Wishlist with live prices", provider: "Steam" },
+  find_deals: { label: "Sale search", provider: "Steam" },
+  price_history: { label: "Lowest recorded price", provider: "CheapShark" },
+};
+
+const saved = <T,>(key: string, fallback: T): T => {
+  try {
+    const raw = localStorage.getItem("haul." + key);
+    return raw === null ? fallback : (JSON.parse(raw) as T);
+  } catch {
+    return fallback;
+  }
+};
+const save = (key: string, value: unknown) => {
+  try {
+    localStorage.setItem("haul." + key, JSON.stringify(value));
+  } catch {
+    // Private windows refuse storage; the session still works, it just is not remembered.
+  }
+};
+
+/** A sensible starting budget in any currency: about the price of one big new game. */
+function defaultBudget(session: Session): number {
+  const prices = session.games.filter((g) => g.priced).map((g) => g.basePrice).sort((a, b) => b - a);
+  const big = prices[Math.floor(prices.length * 0.1)] ?? 60;
+  const magnitude = 10 ** Math.max(Math.floor(Math.log10(big)), 0);
+  return Math.max(Math.round(big / magnitude) * magnitude, 1);
+}
+
+export function App() {
+  const [health, setHealth] = useState<Health | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [openError, setOpenError] = useState("");
+  const [budget, setBudget] = useState(0);
+  const [plan, setPlan] = useState<number[]>([]);
+  const [screens, setScreens] = useState<Screen[]>([]);
+  const [activeId, setActiveId] = useState(0);
+  const [showSource, setShowSource] = useState(false);
+  const nextId = useRef(1);
+  const stream = useRef<AbortController | null>(null);
+  const sessionRef = useRef<Session | null>(null);
+  sessionRef.current = session;
+  const budgetRef = useRef(budget);
+  budgetRef.current = budget;
+  const planRef = useRef(plan);
+  planRef.current = plan;
+
+  const store = useMemo(
+    () => new GameStore((ids) => getGames(ids, sessionRef.current?.cc ?? "US")),
+    [],
+  );
+  useSyncExternalStore(store.subscribe, store.snapshot);
+
+  useEffect(() => {
+    getHealth().then(setHealth, () => setHealth(null));
+  }, []);
+
+  const shopper = useMemo(
+    () =>
+      session
+        ? { steamId: session.profile.steamId, sample: session.profile.sample, cc: session.cc }
+        : null,
+    [session],
+  );
+
+  const patch = useCallback((id: number, change: Partial<Screen> | ((s: Screen) => Partial<Screen>)) => {
+    setScreens((list) =>
+      list.map((s) => (s.id === id ? { ...s, ...(typeof change === "function" ? change(s) : change) } : s)),
+    );
+  }, []);
+
+  const ask = useCallback(
+    async (question: string, from?: Screen) => {
+      const current = sessionRef.current;
+      if (!current) return;
+      stream.current?.abort();
+      const controller = new AbortController();
+      stream.current = controller;
+      const id = nextId.current++;
+      const screen: Screen = {
+        id,
+        question,
+        program: "",
+        streaming: true,
+        source: null,
+        notice: "",
+        error: "",
+        receipts: [],
+        state: {},
+      };
+      setScreens((list) => [...list.map((s) => (s.streaming ? { ...s, streaming: false } : s)), screen]);
+      setActiveId(id);
+      try {
+        const meta = await streamScreen(
+          {
+            question,
+            steamId: current.profile.steamId,
+            sample: current.profile.sample,
+            cc: current.cc,
+            budget: budgetRef.current,
+            plan: planRef.current,
+            current:
+              from && from.program && from.question
+                ? { question: from.question, program: from.program, state: from.state }
+                : undefined,
+          },
+          (program) => patch(id, { program }),
+          controller.signal,
+        );
+        patch(id, { streaming: false, ...meta });
+      } catch (error) {
+        if (controller.signal.aborted) return patch(id, { streaming: false });
+        patch(id, { streaming: false, error: error instanceof Error ? error.message : "Try again." });
+      }
+    },
+    [patch],
+  );
+
+  const open = useCallback(
+    async (profile: string | null, cc: string | null) => {
+      setOpening(true);
+      setOpenError("");
+      try {
+        const next = await openSession(profile, cc);
+        store.remember(next.games);
+        sessionRef.current = next;
+        setSession(next);
+        save("profile", profile);
+        save("cc", next.cc);
+        const key = next.profile.steamId + "." + next.cc;
+        const startBudget = saved<number>("budget." + key, 0) || defaultBudget(next);
+        setBudget(startBudget);
+        budgetRef.current = startBudget;
+        setPlan(saved<number[]>("plan." + next.profile.steamId, []));
+        setScreens([]);
+        void ask("");
+      } catch (error) {
+        setOpenError(error instanceof Error ? error.message : "Could not open that wishlist.");
+      } finally {
+        setOpening(false);
+      }
+    },
+    [ask, store],
+  );
+
+  useEffect(() => {
+    if (!session) return;
+    save("plan." + session.profile.steamId, plan);
+  }, [plan, session]);
+  useEffect(() => {
+    if (session && budget > 0) save("budget." + session.profile.steamId + "." + session.cc, budget);
+  }, [budget, session]);
+
+  const screen = screens.find((s) => s.id === activeId);
+  const screenRef = useRef<Screen | undefined>(screen);
+  screenRef.current = screen;
+
+  const tool = useCallback(
+    async <T,>(name: string, args: Record<string, unknown>) => {
+      if (!shopper) throw new Error("Open a wishlist first.");
+      const target = screenRef.current?.id;
+      const result = await callTool<T>(name, args, shopper);
+      const free = FREE_SOURCES[name];
+      const lines: Receipt[] =
+        result.receipts ?? (free ? [{ ...free, endpoint: name, usd: 0, cached: false }] : []);
+      if (target !== undefined && lines.length)
+        patch(target, (s) => ({
+          // The same lookup re-run by a filter is one line on the receipt, not twenty.
+          receipts: [...s.receipts.filter((r) => !lines.some((l) => l.label === r.label)), ...lines],
+        }));
+      if (result.notice && target !== undefined) patch(target, { notice: result.notice });
+      return result;
+    },
+    [patch, shopper],
+  );
+
+  const toolProvider = useMemo(
+    () => ({
+      wishlist: (args: Record<string, unknown>) => tool("wishlist", args),
+      find_deals: (args: Record<string, unknown>) => tool("find_deals", args),
+      player_voices: (args: Record<string, unknown>) => tool("player_voices", args),
+    }),
+    [tool],
+  );
+
+  const haul = useMemo<Haul | null>(
+    () =>
+      session
+        ? {
+            money: session.money,
+            store,
+            plan,
+            togglePlan: (appId) =>
+              setPlan((list) => (list.includes(appId) ? list.filter((id) => id !== appId) : [...list, appId])),
+            addToPlan: (ids) => setPlan((list) => [...list, ...ids.filter((id) => !list.includes(id))]),
+            tool,
+            saleEnds: session.saleEnds,
+          }
+        : null,
+    [plan, session, store, tool],
+  );
+
+  const onAction = useCallback(
+    (event: ActionEvent) => {
+      if (event.type === "continue_conversation") void ask(event.humanFriendlyMessage, screenRef.current);
+      else if (event.type === "open_url" && /^https?:\/\//.test(String(event.params?.url)))
+        window.open(String(event.params.url), "_blank", "noopener");
+      else if (event.type === "AddToPlan" && Number.isInteger(event.params?.appId))
+        haul?.addToPlan([Number(event.params.appId)]);
+    },
+    [ask, haul],
+  );
+
+  if (!session || !haul)
+    return (
+      <Onboarding
+        opening={opening}
+        error={openError}
+        onOpen={(profile) => open(profile, saved<string | null>("cc", null))}
+      />
+    );
+
+  const planGames = plan.map((id) => store.get(id)).filter((g) => !!g);
+  const spent = planGames.reduce((sum, g) => sum + (g.priced ? g.price : 0), 0);
+  const savedAmount = planGames.reduce((sum, g) => sum + g.saving, 0);
+  const starters = starterQuestions(session, budget);
+  const paid = screen?.receipts.reduce((sum, r) => sum + r.usd, 0) ?? 0;
+
+  return (
+    <HaulContext.Provider value={haul}>
+      <div className="app">
+        <header className="top">
+          <button type="button" className="brand" onClick={() => screens[0] && setActiveId(screens[0].id)}>
+            <span className="mark">H</span> Haul
+          </button>
+          {session.saleEnds && timeLeft(session.saleEnds) && (
+            <span className="saleClock">
+              Sale ends in <b>{timeLeft(session.saleEnds)}</b>
+            </span>
+          )}
+          <span className="spacer" />
+          <label className="region">
+            <span className="visuallyHidden">Store region</span>
+            <select value={session.cc} disabled={opening} onChange={(e) => open(saved<string | null>("profile", null), e.target.value)}>
+              {!REGIONS.some(([code]) => code === session.cc) && <option value={session.cc}>{session.cc}</option>}
+              {REGIONS.map(([code, name]) => (
+                <option key={code} value={code}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="who"
+            onClick={() => {
+              stream.current?.abort();
+              setSession(null);
+            }}
+            title="Switch wishlist"
+          >
+            {session.profile.avatar && <img src={session.profile.avatar} alt="" />}
+            <span>{session.profile.name}</span>
+          </button>
+        </header>
+
+        <main className="stage">
+          <nav className="trail" aria-label="Screens">
+            {screens.map((s) => (
+              <button type="button" key={s.id} aria-current={s.id === activeId} onClick={() => setActiveId(s.id)}>
+                {s.question || "Your sale"}
+              </button>
+            ))}
+          </nav>
+
+          {screen && (
+            <section className={"canvas" + (showSource ? " withSource" : "")} key={screen.id}>
+              <div className="rendered">
+                {screen.error ? (
+                  <div className="failure" role="alert">
+                    <p>{screen.error}</p>
+                    <button type="button" className="primary" onClick={() => ask(screen.question)}>
+                      Try again
+                    </button>
+                  </div>
+                ) : !screen.program ? (
+                  <div className="thinking" role="status">
+                    <span />
+                    Building your screen…
+                  </div>
+                ) : (
+                  <Renderer
+                    library={library}
+                    response={screen.program}
+                    isStreaming={screen.streaming}
+                    toolProvider={toolProvider}
+                    onAction={onAction}
+                    initialState={screen.state}
+                    onStateUpdate={(state) => patch(screen.id, { state })}
+                  />
+                )}
+                <footer className="screenFoot">
+                  <span className={"source " + (screen.source ?? "")}>
+                    {screen.streaming
+                      ? "Writing…"
+                      : screen.source === "model"
+                        ? "Written by " + (health?.model ?? "the model") + " in OpenUI Lang"
+                        : "Built-in planner, in OpenUI Lang"}
+                  </span>
+                  {screen.notice && <span className="notice">{screen.notice}</span>}
+                  <button type="button" className="ghost" aria-pressed={showSource} onClick={() => setShowSource((v) => !v)}>
+                    {showSource ? "Hide source" : "View source"}
+                  </button>
+                </footer>
+              </div>
+              {showSource && (
+                <pre className="sourcePane" aria-label="OpenUI Lang source of this screen">
+                  <code>{screen.program}</code>
+                </pre>
+              )}
+            </section>
+          )}
+
+          <AskBar
+            busy={!!screen?.streaming}
+            starters={starters}
+            onAsk={(question) => ask(question, screenRef.current)}
+            onStop={() => stream.current?.abort()}
+          />
+        </main>
+
+        <aside className="rail" aria-label="Your haul">
+          <div className="paper">
+            <h2>Your haul</h2>
+            <label className="budgetLine">
+              <span>Budget</span>
+              <span className="budgetInput">
+                {session.money.prefix}
+                <input
+                  type="number"
+                  min={0}
+                  inputMode="decimal"
+                  value={budget || ""}
+                  onChange={(e) => setBudget(Math.max(Number(e.target.value) || 0, 0))}
+                  aria-label="Budget"
+                />
+                {session.money.suffix}
+              </span>
+            </label>
+            {planGames.length === 0 ? (
+              <p className="paperEmpty">Nothing yet. Tap Add on any game.</p>
+            ) : (
+              <ul className="lines">
+                {planGames.map((game) => (
+                  <li key={game.appId}>
+                    <a href={game.url} target="_blank" rel="noreferrer">
+                      {game.name}
+                    </a>
+                    <span>{game.priceText}</span>
+                    <button type="button" aria-label={"Remove " + game.name} onClick={() => haul.togglePlan(game.appId)}>
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <dl className="totals">
+              <div>
+                <dt>Total</dt>
+                <dd>{formatMoney(spent, session.money)}</dd>
+              </div>
+              <div>
+                <dt>Saved</dt>
+                <dd>{formatMoney(savedAmount, session.money)}</dd>
+              </div>
+              <div className={budget - spent < 0 ? "over" : ""}>
+                <dt>{budget - spent < 0 ? "Over budget" : "Left"}</dt>
+                <dd>{formatMoney(Math.abs(budget - spent), session.money)}</dd>
+              </div>
+            </dl>
+            {planGames.length > 0 && (
+              <button type="button" className="clear" onClick={() => setPlan([])}>
+                Clear haul
+              </button>
+            )}
+
+            <h2 className="second">Data receipt</h2>
+            <p className="paperNote">Where this screen's numbers came from, and what they cost.</p>
+            {screen && screen.receipts.length > 0 ? (
+              <ul className="lines">
+                {screen.receipts.map((r) => (
+                  <li key={r.label}>
+                    <span>
+                      {r.label}
+                      <small>
+                        {r.provider === "Steam" || r.provider === "CheapShark"
+                          ? r.provider
+                          : "Monid · " + r.provider + " " + r.endpoint}
+                      </small>
+                    </span>
+                    <span>{r.usd > 0 ? "$" + r.usd.toFixed(4) : r.cached ? "cached" : "free"}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="paperEmpty">No lookups yet.</p>
+            )}
+            <dl className="totals">
+              <div>
+                <dt>This screen</dt>
+                <dd>{"$" + paid.toFixed(4)}</dd>
+              </div>
+            </dl>
+          </div>
+        </aside>
+      </div>
+    </HaulContext.Provider>
+  );
+}
+
+function starterQuestions(session: Session, budget: number): string[] {
+  const onSale = session.games.filter((g) => g.discount > 0 && g.priced);
+  const [first, second] = [...onSale].sort((a, b) => b.reviewCount - a.reviewCount);
+  return [
+    "What should I buy with " + formatMoney(budget, session.money) + "?",
+    first ? "Is " + first.name + " worth it, or should I wait?" : "",
+    first && second ? "Compare " + first.name + " vs " + second.name : "",
+    "Find co-op games under " + formatMoney(Math.max(Math.round(budget / 4), 1), session.money),
+  ].filter(Boolean);
+}
+
+function AskBar(props: { busy: boolean; starters: string[]; onAsk: (q: string) => void; onStop: () => void }) {
+  const [text, setText] = useState("");
+  const submit = (question: string) => {
+    const trimmed = question.trim();
+    if (!trimmed || props.busy) return;
+    props.onAsk(trimmed);
+    setText("");
+  };
+  return (
+    <div className="ask">
+      <div className="starters">
+        {props.starters.map((starter) => (
+          <button type="button" key={starter} disabled={props.busy} onClick={() => submit(starter)}>
+            {starter}
+          </button>
+        ))}
+      </div>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit(text);
+        }}
+      >
+        <input
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder="Ask about your wishlist or the sale"
+          aria-label="Ask about your wishlist or the sale"
+          maxLength={400}
+        />
+        {props.busy ? (
+          <button type="button" className="primary" onClick={props.onStop}>
+            Stop
+          </button>
+        ) : (
+          <button type="submit" className="primary" disabled={!text.trim()}>
+            Ask <Icon name="arrow" size={14} />
+          </button>
+        )}
+      </form>
+    </div>
+  );
+}
+
+function Onboarding(props: { opening: boolean; error: string; onOpen: (profile: string | null) => void }) {
+  const [profile, setProfile] = useState(() => saved<string | null>("profile", null) ?? "");
+  return (
+    <div className="onboard">
+      <div className="hero">
+        <span className="brand">
+          <span className="mark">H</span> Haul
+        </span>
+        <h1>Ask your Steam wishlist. Get a screen, not a chat.</h1>
+        <p>
+          Every answer is an interface you can use: drag a budget, flip a filter, compare two games, check if a
+          deal is real. Prices are live from Steam.
+        </p>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (profile.trim()) props.onOpen(profile.trim());
+          }}
+        >
+          <label htmlFor="profile">Your Steam profile link or name</label>
+          <div className="field">
+            <input
+              id="profile"
+              value={profile}
+              onChange={(event) => setProfile(event.target.value)}
+              placeholder="steamcommunity.com/id/yourname"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <button type="submit" className="primary" disabled={props.opening || !profile.trim()}>
+              {props.opening ? "Opening…" : "Open my wishlist"}
+            </button>
+          </div>
+          <small>Your wishlist must be public. Nothing is stored on a server and no sign-in is needed.</small>
+        </form>
+        {props.error && (
+          <p className="failure" role="alert">
+            {props.error}
+          </p>
+        )}
+        <button type="button" className="ghost" disabled={props.opening} onClick={() => props.onOpen(null)}>
+          No Steam account handy? Try a sample wishlist <Icon name="arrow" size={14} />
+        </button>
+      </div>
+    </div>
+  );
+}

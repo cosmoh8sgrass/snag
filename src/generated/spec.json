@@ -1,0 +1,812 @@
+{
+  "root": "Screen",
+  "components": {
+    "Screen": {
+      "signature": "Screen(title: string, subtitle: string, blocks: (Stats | BudgetPlanner | Shelf | DealGrid | Compare | Verdict | PriceCheck | Quotes | Controls | BarChart | Note | Text | Button | Leads)[])",
+      "description": "The whole answer. title: under 9 words, states the answer. subtitle: one sentence of context. blocks: the working parts, most important first."
+    },
+    "Stats": {
+      "signature": "Stats(items: Stat[])",
+      "description": "A row of two to four Stat tiles."
+    },
+    "Stat": {
+      "signature": "Stat(label: string, value: number | string, format?: Format, hint?: string)",
+      "description": "One number with a label. value may be an expression such as @Sum(list.rows.saving). format \"money\" prints it in the shopper's currency."
+    },
+    "BudgetPlanner": {
+      "signature": "BudgetPlanner(budget: $binding<number>, picks: Pick[])",
+      "description": "The answer to any \"what should I buy with X\" question. Pass a $budget variable and Pick items in the order you would buy them, best first. The shopper drags the budget and the plan refits instantly, so list more picks than the budget covers (8 to 12)."
+    },
+    "Pick": {
+      "signature": "Pick(appId: number, reason: string, badge?: string)",
+      "description": "One game you recommend, by Steam app id. Price, art and reviews are filled in for you. reason: one sentence, under 20 words, about why this shopper should care. badge: two words at most, such as \"Best value\"."
+    },
+    "Shelf": {
+      "signature": "Shelf(title: string, picks: Pick[])",
+      "description": "A titled group of two to six Pick cards."
+    },
+    "DealGrid": {
+      "signature": "DealGrid(rows: Rows, empty?: string, limit?: number)",
+      "description": "Game cards for rows returned by a Query (wishlist.rows, deals.rows) or by @Filter / @Sort of them. Use it for any list that should react to a filter. empty: what to say when nothing matches."
+    },
+    "Compare": {
+      "signature": "Compare(appIds: number[], rows?: CompareRow[])",
+      "description": "Side-by-side table for two to four games. Price, discount, reviews, release year and Steam Deck status are filled in for you. Add CompareRow items only for what the store cannot know."
+    },
+    "CompareRow": {
+      "signature": "CompareRow(label: string, values: string[], winner?: number)",
+      "description": "One extra comparison row you write yourself, such as \"Play style\" or \"Time to finish\". values: one short phrase per game, in the same order as Compare's appIds. winner: zero-based index of the better game, if one clearly is."
+    },
+    "Verdict": {
+      "signature": "Verdict(appId: number, call: \"buy\" | \"wait\" | \"skip\", headline: string, reasons: string[])",
+      "description": "A clear call on one game. call: buy, wait (likely cheaper later, or needs patches) or skip. headline: under 8 words. reasons: two or three short facts, each under 14 words."
+    },
+    "PriceCheck": {
+      "signature": "PriceCheck(appId: number)",
+      "description": "Checks one game against its lowest recorded price. Use it whenever the shopper asks if a deal is real, or whether to wait."
+    },
+    "Quotes": {
+      "signature": "Quotes(title: string, rows: Rows, empty?: string)",
+      "description": "What real players wrote, from rows returned by the player_voices Query. Never write quotes yourself."
+    },
+    "Controls": {
+      "signature": "Controls(items: (Slider | Chips)[])",
+      "description": "A row holding Slider and Chips controls. Place it above the list they filter."
+    },
+    "Slider": {
+      "signature": "Slider(label: string, value: $binding<number>, min: number, max: number, step?: number, format?: Format)",
+      "description": "A range slider bound to a $variable, usually a price cap that a Query reads. format \"money\" shows the value as a price."
+    },
+    "Chips": {
+      "signature": "Chips(label: string, options: string[], value: $binding<string>)",
+      "description": "Single-choice chips bound to a $variable, such as a tag or a topic that a Query reads. Give three to six options."
+    },
+    "BarChart": {
+      "signature": "BarChart(title: string, labels: string[], values: number[], format?: Format)",
+      "description": "Horizontal bars comparing up to 10 things. labels and values are parallel lists, for example list.rows.name and list.rows.saving."
+    },
+    "Note": {
+      "signature": "Note(text: string, tone?: \"info\" | \"good\" | \"warn\")",
+      "description": "A one-line callout. tone: good for a win, warn for a caveat, info otherwise."
+    },
+    "Text": {
+      "signature": "Text(text: string)",
+      "description": "One short paragraph of plain prose. Keep it under 40 words."
+    },
+    "Button": {
+      "signature": "Button(label: string, action: ActionExpression)",
+      "description": "A button that runs an action: @AddToPlan(appId), @Set($var, value), @OpenUrl(url), or several in Action([...])."
+    },
+    "Leads": {
+      "signature": "Leads(items: Lead[])",
+      "description": "Two or three Lead follow-ups. Always the last block of a Screen."
+    },
+    "Lead": {
+      "signature": "Lead(label: string, ask: string)",
+      "description": "A follow-up the shopper can tap to get a new screen. label: under 6 words. ask: the full question to answer next, written as the shopper would ask it."
+    }
+  },
+  "componentGroups": [
+    {
+      "name": "Page",
+      "components": [
+        "Screen",
+        "Stats",
+        "Stat",
+        "Note",
+        "Text",
+        "BarChart"
+      ]
+    },
+    {
+      "name": "Games",
+      "components": [
+        "BudgetPlanner",
+        "Pick",
+        "Shelf",
+        "DealGrid",
+        "Compare",
+        "CompareRow",
+        "Verdict",
+        "PriceCheck",
+        "Quotes"
+      ],
+      "notes": [
+        "- Pick, Compare, Verdict and PriceCheck take Steam app ids. Use only ids listed in the shopper's data. For any other game, run a Query and show its rows in a DealGrid.",
+        "- Never type a price, discount or review score into text. The components show the real ones."
+      ]
+    },
+    {
+      "name": "Controls and actions",
+      "components": [
+        "Controls",
+        "Slider",
+        "Chips",
+        "Button",
+        "Leads",
+        "Lead"
+      ],
+      "notes": [
+        "- A Slider or Chips control must be bound to a $variable that a Query argument reads, so moving it refreshes the list without asking you again."
+      ]
+    }
+  ],
+  "actions": {
+    "AddToPlan": {
+      "signature": "AddToPlan(appId: number)",
+      "description": "Adds one game to the shopper's haul (their shopping list) by Steam app id."
+    }
+  },
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "Screen": {
+        "$ref": "#/$defs/Screen"
+      },
+      "Stats": {
+        "$ref": "#/$defs/Stats"
+      },
+      "Stat": {
+        "$ref": "#/$defs/Stat"
+      },
+      "BudgetPlanner": {
+        "$ref": "#/$defs/BudgetPlanner"
+      },
+      "Pick": {
+        "$ref": "#/$defs/Pick"
+      },
+      "Shelf": {
+        "$ref": "#/$defs/Shelf"
+      },
+      "DealGrid": {
+        "$ref": "#/$defs/DealGrid"
+      },
+      "Compare": {
+        "$ref": "#/$defs/Compare"
+      },
+      "CompareRow": {
+        "$ref": "#/$defs/CompareRow"
+      },
+      "Verdict": {
+        "$ref": "#/$defs/Verdict"
+      },
+      "PriceCheck": {
+        "$ref": "#/$defs/PriceCheck"
+      },
+      "Quotes": {
+        "$ref": "#/$defs/Quotes"
+      },
+      "Controls": {
+        "$ref": "#/$defs/Controls"
+      },
+      "Slider": {
+        "$ref": "#/$defs/Slider"
+      },
+      "Chips": {
+        "$ref": "#/$defs/Chips"
+      },
+      "BarChart": {
+        "$ref": "#/$defs/BarChart"
+      },
+      "Note": {
+        "$ref": "#/$defs/Note"
+      },
+      "Text": {
+        "$ref": "#/$defs/Text"
+      },
+      "Button": {
+        "$ref": "#/$defs/Button"
+      },
+      "Leads": {
+        "$ref": "#/$defs/Leads"
+      },
+      "Lead": {
+        "$ref": "#/$defs/Lead"
+      }
+    },
+    "required": [
+      "Screen",
+      "Stats",
+      "Stat",
+      "BudgetPlanner",
+      "Pick",
+      "Shelf",
+      "DealGrid",
+      "Compare",
+      "CompareRow",
+      "Verdict",
+      "PriceCheck",
+      "Quotes",
+      "Controls",
+      "Slider",
+      "Chips",
+      "BarChart",
+      "Note",
+      "Text",
+      "Button",
+      "Leads",
+      "Lead"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "Screen": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Stats"
+                },
+                {
+                  "$ref": "#/$defs/BudgetPlanner"
+                },
+                {
+                  "$ref": "#/$defs/Shelf"
+                },
+                {
+                  "$ref": "#/$defs/DealGrid"
+                },
+                {
+                  "$ref": "#/$defs/Compare"
+                },
+                {
+                  "$ref": "#/$defs/Verdict"
+                },
+                {
+                  "$ref": "#/$defs/PriceCheck"
+                },
+                {
+                  "$ref": "#/$defs/Quotes"
+                },
+                {
+                  "$ref": "#/$defs/Controls"
+                },
+                {
+                  "$ref": "#/$defs/BarChart"
+                },
+                {
+                  "$ref": "#/$defs/Note"
+                },
+                {
+                  "$ref": "#/$defs/Text"
+                },
+                {
+                  "$ref": "#/$defs/Button"
+                },
+                {
+                  "$ref": "#/$defs/Leads"
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "title",
+          "subtitle",
+          "blocks"
+        ],
+        "additionalProperties": false,
+        "description": "The whole answer. title: under 9 words, states the answer. subtitle: one sentence of context. blocks: the working parts, most important first."
+      },
+      "Stats": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Stat"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "A row of two to four Stat tiles."
+      },
+      "Stat": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "format": {
+            "$ref": "#/$defs/Format"
+          },
+          "hint": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "additionalProperties": false,
+        "description": "One number with a label. value may be an expression such as @Sum(list.rows.saving). format \"money\" prints it in the shopper's currency."
+      },
+      "Format": {
+        "type": "string",
+        "enum": [
+          "money",
+          "percent",
+          "count",
+          "text"
+        ]
+      },
+      "BudgetPlanner": {
+        "type": "object",
+        "properties": {
+          "budget": {
+            "type": "number"
+          },
+          "picks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Pick"
+            }
+          }
+        },
+        "required": [
+          "budget",
+          "picks"
+        ],
+        "additionalProperties": false,
+        "description": "The answer to any \"what should I buy with X\" question. Pass a $budget variable and Pick items in the order you would buy them, best first. The shopper drags the budget and the plan refits instantly, so list more picks than the budget covers (8 to 12)."
+      },
+      "Pick": {
+        "type": "object",
+        "properties": {
+          "appId": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "badge": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "appId",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "description": "One game you recommend, by Steam app id. Price, art and reviews are filled in for you. reason: one sentence, under 20 words, about why this shopper should care. badge: two words at most, such as \"Best value\"."
+      },
+      "Shelf": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "picks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Pick"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "picks"
+        ],
+        "additionalProperties": false,
+        "description": "A titled group of two to six Pick cards."
+      },
+      "DealGrid": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "$ref": "#/$defs/Rows"
+          },
+          "empty": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "additionalProperties": false,
+        "description": "Game cards for rows returned by a Query (wishlist.rows, deals.rows) or by @Filter / @Sort of them. Use it for any list that should react to a filter. empty: what to say when nothing matches."
+      },
+      "Rows": {
+        "type": "array",
+        "items": {}
+      },
+      "Compare": {
+        "type": "object",
+        "properties": {
+          "appIds": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/CompareRow"
+            }
+          }
+        },
+        "required": [
+          "appIds"
+        ],
+        "additionalProperties": false,
+        "description": "Side-by-side table for two to four games. Price, discount, reviews, release year and Steam Deck status are filled in for you. Add CompareRow items only for what the store cannot know."
+      },
+      "CompareRow": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "winner": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "values"
+        ],
+        "additionalProperties": false,
+        "description": "One extra comparison row you write yourself, such as \"Play style\" or \"Time to finish\". values: one short phrase per game, in the same order as Compare's appIds. winner: zero-based index of the better game, if one clearly is."
+      },
+      "Verdict": {
+        "type": "object",
+        "properties": {
+          "appId": {
+            "type": "number"
+          },
+          "call": {
+            "type": "string",
+            "enum": [
+              "buy",
+              "wait",
+              "skip"
+            ]
+          },
+          "headline": {
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "appId",
+          "call",
+          "headline",
+          "reasons"
+        ],
+        "additionalProperties": false,
+        "description": "A clear call on one game. call: buy, wait (likely cheaper later, or needs patches) or skip. headline: under 8 words. reasons: two or three short facts, each under 14 words."
+      },
+      "PriceCheck": {
+        "type": "object",
+        "properties": {
+          "appId": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "appId"
+        ],
+        "additionalProperties": false,
+        "description": "Checks one game against its lowest recorded price. Use it whenever the shopper asks if a deal is real, or whether to wait."
+      },
+      "Quotes": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "rows": {
+            "$ref": "#/$defs/Rows"
+          },
+          "empty": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "rows"
+        ],
+        "additionalProperties": false,
+        "description": "What real players wrote, from rows returned by the player_voices Query. Never write quotes yourself."
+      },
+      "Controls": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Slider"
+                },
+                {
+                  "$ref": "#/$defs/Chips"
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "A row holding Slider and Chips controls. Place it above the list they filter."
+      },
+      "Slider": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          },
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          },
+          "step": {
+            "type": "number"
+          },
+          "format": {
+            "$ref": "#/$defs/Format"
+          }
+        },
+        "required": [
+          "label",
+          "value",
+          "min",
+          "max"
+        ],
+        "additionalProperties": false,
+        "description": "A range slider bound to a $variable, usually a price cap that a Query reads. format \"money\" shows the value as a price."
+      },
+      "Chips": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "options",
+          "value"
+        ],
+        "additionalProperties": false,
+        "description": "Single-choice chips bound to a $variable, such as a tag or a topic that a Query reads. Give three to six options."
+      },
+      "BarChart": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "format": {
+            "$ref": "#/$defs/Format"
+          }
+        },
+        "required": [
+          "title",
+          "labels",
+          "values"
+        ],
+        "additionalProperties": false,
+        "description": "Horizontal bars comparing up to 10 things. labels and values are parallel lists, for example list.rows.name and list.rows.saving."
+      },
+      "Note": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "info",
+              "good",
+              "warn"
+            ]
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "A one-line callout. tone: good for a win, warn for a caveat, info otherwise."
+      },
+      "Text": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "One short paragraph of plain prose. Keep it under 40 words."
+      },
+      "Button": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "action": {
+            "$ref": "#/$defs/ActionExpression"
+          }
+        },
+        "required": [
+          "label",
+          "action"
+        ],
+        "additionalProperties": false,
+        "description": "A button that runs an action: @AddToPlan(appId), @Set($var, value), @OpenUrl(url), or several in Action([...])."
+      },
+      "ActionExpression": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "open_url"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "url"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "continue_conversation"
+              },
+              "context": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Leads": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Lead"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "Two or three Lead follow-ups. Always the last block of a Screen."
+      },
+      "Lead": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "ask": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "ask"
+        ],
+        "additionalProperties": false,
+        "description": "A follow-up the shopper can tap to get a new screen. label: under 6 words. ask: the full question to answer next, written as the shopper would ask it."
+      }
+    },
+    "actions": {
+      "AddToPlan": {
+        "description": "Adds one game to the shopper's haul (their shopping list) by Steam app id.",
+        "params": {
+          "type": "object",
+          "properties": {
+            "appId": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "appId"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}

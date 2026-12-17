@@ -1,0 +1,168 @@
+import type { Health, ScreenRequest } from "../shared/types";
+import type { Env } from "./env";
+import { LlmError, streamText } from "./llm";
+import { MonidError } from "./monid";
+import { overviewScreen, planScreen } from "./planner";
+import { buildMessages } from "./prompt";
+import { getGames, SteamError } from "./steam";
+import { loadWishlist, openSession, runTool, ToolError, type Shopper } from "./tools";
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+
+const fail = (message: string, status: number) => json({ error: message }, status);
+
+function region(value: unknown, request: Request): string {
+  if (typeof value === "string" && /^[A-Za-z]{2}$/.test(value)) return value.toUpperCase();
+  const country = (request as Request & { cf?: { country?: string } }).cf?.country;
+  return country && /^[A-Z]{2}$/.test(country) ? country : "US";
+}
+
+function shopperFrom(value: unknown, request: Request): Shopper {
+  const input = (value ?? {}) as Record<string, unknown>;
+  const sample = input.sample === true;
+  const steamId = typeof input.steamId === "string" ? input.steamId : "";
+  if (!sample && !/^\d{17}$/.test(steamId)) throw new ToolError("Open a wishlist first.");
+  return { steamId, sample, cc: region(input.cc, request) };
+}
+
+/**
+ * Best-effort limit per visitor. The Cache API is per data centre, so this slows one abusive
+ * client down; the hard ceilings are the providers' own (Monid maxCost, the LLM plan's quota).
+ */
+async function allow(request: Request, bucket: string, limit: number, windowSeconds: number): Promise<boolean> {
+  const ip = request.headers.get("CF-Connecting-IP") ?? "local";
+  const slot = Math.floor(Date.now() / 1000 / windowSeconds);
+  const key = new Request("https://limit.haul.internal/" + bucket + "/" + encodeURIComponent(ip) + "/" + slot);
+  const cache = caches.default;
+  const seen = Number((await (await cache.match(key))?.text()) ?? 0);
+  if (seen >= limit) return false;
+  await cache.put(key, new Response(String(seen + 1), { headers: { "Cache-Control": "max-age=" + windowSeconds } }));
+  return true;
+}
+
+/** Streams ready text in small pieces, so a planned screen fills in like a generated one. */
+function trickle(text: string): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  let offset = 0;
+  return new ReadableStream({
+    async pull(controller) {
+      if (offset >= text.length) return controller.close();
+      controller.enqueue(encoder.encode(text.slice(offset, offset + 28)));
+      offset += 28;
+      await new Promise((resolve) => setTimeout(resolve, 14));
+    },
+  });
+}
+
+const streamHeaders = (source: "model" | "planner", notice = "") => ({
+  "Content-Type": "text/plain; charset=utf-8",
+  "Cache-Control": "no-store",
+  "X-Haul-Source": source,
+  "X-Haul-Notice": encodeURIComponent(notice),
+});
+
+async function screen(request: Request, env: Env): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as ScreenRequest | null;
+  if (!body || typeof body.question !== "string") return fail("Ask a question.", 400);
+  const question = body.question.trim().slice(0, 400);
+  const shopper = shopperFrom(body, request);
+  const { games, total } = await loadWishlist(shopper);
+  const input: ScreenRequest = {
+    question,
+    steamId: shopper.steamId,
+    sample: shopper.sample,
+    cc: shopper.cc,
+    budget: Number.isFinite(body.budget) && body.budget > 0 ? Math.min(body.budget, 10_000_000) : 0,
+    plan: Array.isArray(body.plan) ? body.plan.filter((id) => Number.isInteger(id)).slice(0, 60) : [],
+    current:
+      body.current && typeof body.current.program === "string"
+        ? {
+            question: String(body.current.question ?? "").slice(0, 400),
+            program: body.current.program.slice(0, 6000),
+            state: body.current.state && typeof body.current.state === "object" ? body.current.state : {},
+          }
+        : undefined,
+  };
+
+  // The home screen is the same for everyone with this wishlist, so it never needs a model.
+  if (!question) return new Response(trickle(overviewScreen(games)), { headers: streamHeaders("planner") });
+  if (!env.LLM_API_KEY)
+    return new Response(trickle(planScreen(input, games)), {
+      headers: streamHeaders("planner", "No model key is configured, so the built-in planner answered."),
+    });
+  if (!(await allow(request, "screen", 40, 3600)))
+    return new Response(trickle(planScreen(input, games)), {
+      headers: streamHeaders("planner", "You have asked a lot this hour, so the built-in planner answered."),
+    });
+
+  const sample = games.find((g) => g.priced)?.priceText ?? "$9.99";
+  const ends = games.map((g) => g.saleEnds).filter((t): t is number => !!t).sort()[0] ?? null;
+  try {
+    const stream = await streamText(
+      env,
+      buildMessages(input, games, total, sample, ends),
+      AbortSignal.any([request.signal, AbortSignal.timeout(90_000)]),
+    );
+    return new Response(stream, { headers: streamHeaders("model") });
+  } catch (error) {
+    const reason =
+      error instanceof LlmError && error.status === 429
+        ? "The model's free quota is used up for now, so the built-in planner answered."
+        : "The model did not answer, so the built-in planner answered.";
+    console.error("screen: model call failed", error instanceof LlmError ? error.status : "", String(error));
+    return new Response(trickle(planScreen(input, games)), { headers: streamHeaders("planner", reason) });
+  }
+}
+
+async function api(request: Request, env: Env, url: URL): Promise<Response> {
+  const path = url.pathname;
+  if (path === "/api/health" && request.method === "GET")
+    return json({ llm: !!env.LLM_API_KEY, monid: !!env.MONID_API_KEY, model: env.LLM_MODEL } satisfies Health);
+
+  if (path === "/api/session" && request.method === "GET") {
+    const profile = url.searchParams.get("profile")?.trim() || null;
+    return json(await openSession(profile, region(url.searchParams.get("cc"), request)));
+  }
+
+  if (path === "/api/games" && request.method === "GET") {
+    const ids = (url.searchParams.get("ids") ?? "").split(",").map(Number).filter(Number.isInteger).slice(0, 40);
+    return json({ rows: await getGames(ids, region(url.searchParams.get("cc"), request)) });
+  }
+
+  if (request.method !== "POST") return fail("Not found.", 404);
+  // Paid and metered routes only answer the app itself.
+  const origin = request.headers.get("Origin");
+  if (origin && new URL(origin).host !== url.host) return fail("Cross-site requests are not allowed.", 403);
+
+  if (path === "/api/screen") return screen(request, env);
+
+  const tool = path.match(/^\/api\/tool\/([a-z_]+)$/)?.[1];
+  if (tool) {
+    const body = (await request.json().catch(() => null)) as { args?: unknown; shopper?: unknown } | null;
+    const args = body?.args && typeof body.args === "object" ? (body.args as Record<string, unknown>) : {};
+    if (tool === "player_voices" && !(await allow(request, "voices", 30, 3600)))
+      return fail("You have looked up a lot of player comments this hour. Try again later.", 429);
+    return json(await runTool(env, tool, args, shopperFrom(body?.shopper, request)));
+  }
+  return fail("Not found.", 404);
+}
+
+export default {
+  async fetch(request, env): Promise<Response> {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    try {
+      return await api(request, env, url);
+    } catch (error) {
+      if (error instanceof ToolError) return fail(error.message, error.status);
+      if (error instanceof SteamError) return fail(error.message, 502);
+      if (error instanceof MonidError) return fail(error.message, 502);
+      console.error("api: unexpected failure", url.pathname, String(error));
+      return fail("Something went wrong on our side. Try again.", 500);
+    }
+  },
+} satisfies ExportedHandler<Env>;

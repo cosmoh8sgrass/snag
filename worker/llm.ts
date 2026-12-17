@@ -1,0 +1,62 @@
+import type { Env } from "./env";
+
+export class LlmError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
+
+/**
+ * Streams plain text from any OpenAI-compatible chat endpoint. OpenUI Gateway, Nebius Token
+ * Factory and OpenAI all speak this, so the provider is only configuration.
+ */
+export async function streamText(
+  env: Env,
+  messages: ChatMessage[],
+  signal: AbortSignal,
+): Promise<ReadableStream<Uint8Array>> {
+  const response = await fetch(env.LLM_BASE_URL.replace(/\/+$/, "") + "/chat/completions", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + env.LLM_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: env.LLM_MODEL,
+      messages,
+      stream: true,
+      temperature: 0.3,
+      max_tokens: 2000,
+    }),
+    signal,
+  });
+  if (!response.ok || !response.body)
+    throw new LlmError(response.status, (await response.text().catch(() => "")).slice(0, 300));
+
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  let buffer = "";
+  return response.body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        buffer += decoder.decode(chunk, { stream: true });
+        let newline: number;
+        while ((newline = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, newline).trim();
+          buffer = buffer.slice(newline + 1);
+          if (!line.startsWith("data:")) continue;
+          const data = line.slice(5).trim();
+          if (data === "[DONE]") continue;
+          try {
+            const delta = JSON.parse(data).choices?.[0]?.delta?.content;
+            if (typeof delta === "string" && delta) controller.enqueue(encoder.encode(delta));
+          } catch {
+            // Providers send keep-alive comments and partial lines; only whole JSON events count.
+          }
+        }
+      },
+    }),
+  );
+}

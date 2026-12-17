@@ -1,0 +1,711 @@
+import {
+  action,
+  createLibrary,
+  defineAction,
+  defineComponent,
+  reactive,
+  tagSchemaId,
+  useIsQueryLoading,
+  useIsStreaming,
+  useStateField,
+  useTriggerAction,
+} from "@openuidev/react-lang";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { z } from "zod/v4";
+import type { Game, PriceHistory, Voice } from "../../shared/types";
+import { formatMoney, formatValue, shortDate } from "../lib/format";
+import { useGame, useHaul } from "./context";
+import { CardSkeleton, GameCard, Icon, PlanButton, PriceTag, ReviewChip } from "./parts";
+
+const FormatSchema = z.enum(["money", "percent", "count", "text"]);
+tagSchemaId(FormatSchema, "Format");
+
+// Rows come from a Query at runtime, so their shape is checked where they are rendered.
+const Rows = z.array(z.any());
+tagSchemaId(Rows, "Rows");
+
+function isGame(row: unknown): row is Game {
+  return !!row && typeof row === "object" && typeof (row as Game).appId === "number" && typeof (row as Game).name === "string";
+}
+
+/* ---------- Text and numbers ---------- */
+
+const Text = defineComponent({
+  name: "Text",
+  description: "One short paragraph of plain prose. Keep it under 40 words.",
+  props: z.object({ text: z.string() }),
+  component: ({ props }) => <p className="prose">{props.text}</p>,
+});
+
+const Note = defineComponent({
+  name: "Note",
+  description: "A one-line callout. tone: good for a win, warn for a caveat, info otherwise.",
+  props: z.object({ text: z.string(), tone: z.enum(["info", "good", "warn"]).optional() }),
+  component: ({ props }) => <p className={"note " + (props.tone ?? "info")}>{props.text}</p>,
+});
+
+const Stat = defineComponent({
+  name: "Stat",
+  description:
+    'One number with a label. value may be an expression such as @Sum(list.rows.saving). format "money" prints it in the shopper\'s currency.',
+  props: z.object({
+    label: z.string(),
+    value: z.union([z.number(), z.string()]),
+    format: FormatSchema.optional(),
+    hint: z.string().optional(),
+  }),
+  component: function Stat({ props }) {
+    const { money } = useHaul();
+    return (
+      <div className="stat">
+        <span className="statLabel">{props.label}</span>
+        <strong>{formatValue(props.value, props.format, money)}</strong>
+        {props.hint && <small>{props.hint}</small>}
+      </div>
+    );
+  },
+});
+
+const Stats = defineComponent({
+  name: "Stats",
+  description: "A row of two to four Stat tiles.",
+  props: z.object({ items: z.array(Stat.ref) }),
+  component: ({ props, renderNode }) => <div className="stats">{renderNode(props.items)}</div>,
+});
+
+const BarChart = defineComponent({
+  name: "BarChart",
+  description:
+    "Horizontal bars comparing up to 10 things. labels and values are parallel lists, for example list.rows.name and list.rows.saving.",
+  props: z.object({
+    title: z.string(),
+    labels: z.array(z.string()),
+    values: z.array(z.number()),
+    format: FormatSchema.optional(),
+  }),
+  component: function BarChart({ props }) {
+    const { money } = useHaul();
+    const bars = props.labels.slice(0, 10).map((label, i) => ({ label, value: Number(props.values[i]) || 0 }));
+    const top = Math.max(...bars.map((bar) => bar.value), 0);
+    return (
+      <figure className="bars">
+        <figcaption>{props.title}</figcaption>
+        {bars.map((bar, i) => (
+          <div className="bar" key={i + bar.label}>
+            <span className="barLabel">{bar.label}</span>
+            <span className="barTrack">
+              <span className="barFill" style={{ width: (top > 0 ? (bar.value / top) * 100 : 0) + "%" }} />
+            </span>
+            <span className="barValue">{formatValue(bar.value, props.format, money)}</span>
+          </div>
+        ))}
+      </figure>
+    );
+  },
+});
+
+/* ---------- Games ---------- */
+
+const Pick = defineComponent({
+  name: "Pick",
+  description:
+    "One game you recommend, by Steam app id. Price, art and reviews are filled in for you. reason: one sentence, under 20 words, about why this shopper should care. badge: two words at most, such as \"Best value\".",
+  props: z.object({ appId: z.number(), reason: z.string(), badge: z.string().optional() }),
+  component: function Pick({ props }) {
+    const { game, unknown } = useGame(props.appId);
+    if (unknown) return null;
+    if (!game) return <CardSkeleton />;
+    return (
+      <GameCard game={game} badge={props.badge}>
+        <p className="reason">{props.reason}</p>
+      </GameCard>
+    );
+  },
+});
+
+const Shelf = defineComponent({
+  name: "Shelf",
+  description: "A titled group of two to six Pick cards.",
+  props: z.object({ title: z.string(), picks: z.array(Pick.ref) }),
+  component: ({ props, renderNode }) => (
+    <section className="shelf">
+      <h2>{props.title}</h2>
+      <div className="grid">{renderNode(props.picks)}</div>
+    </section>
+  ),
+});
+
+const DealGrid = defineComponent({
+  name: "DealGrid",
+  description:
+    "Game cards for rows returned by a Query (wishlist.rows, deals.rows) or by @Filter / @Sort of them. Use it for any list that should react to a filter. empty: what to say when nothing matches.",
+  props: z.object({ rows: Rows, empty: z.string().optional(), limit: z.number().optional() }),
+  component: function DealGrid({ props }) {
+    const { store } = useHaul();
+    const loading = useIsQueryLoading();
+    const streaming = useIsStreaming();
+    const games = useMemo(
+      () => (Array.isArray(props.rows) ? props.rows.filter(isGame).slice(0, props.limit ?? 12) : []),
+      [props.rows, props.limit],
+    );
+    // Rows fetched here become available to Pick, Compare and the haul rail by id.
+    useEffect(() => store.remember(games), [games, store]);
+    if (!games.length) {
+      if (loading || streaming)
+        return (
+          <div className="grid">
+            <CardSkeleton />
+            <CardSkeleton />
+            <CardSkeleton />
+          </div>
+        );
+      return <p className="empty">{props.empty ?? "Nothing matches."}</p>;
+    }
+    return (
+      <div className={"grid" + (loading ? " refreshing" : "")}>
+        {games.map((game) => (
+          <GameCard game={game} key={game.appId}>
+            {game.blurb && <p className="reason clamp">{game.blurb}</p>}
+          </GameCard>
+        ))}
+      </div>
+    );
+  },
+});
+
+const BudgetPlanner = defineComponent({
+  name: "BudgetPlanner",
+  description:
+    "The answer to any \"what should I buy with X\" question. Pass a $budget variable and Pick items in the order you would buy them, best first. The shopper drags the budget and the plan refits instantly, so list more picks than the budget covers (8 to 12).",
+  props: z.object({ budget: reactive(z.number()), picks: z.array(Pick.ref) }),
+  component: function BudgetPlanner({ props }) {
+    const { money, store, addToPlan, plan } = useHaul();
+    useSyncExternalStore(store.subscribe, store.snapshot);
+    const budget = useStateField("budget", props.budget);
+    const [skipped, setSkipped] = useState<number[]>([]);
+    const picks = (props.picks ?? []).filter((pick) => pick?.props && Number.isInteger(pick.props.appId));
+    useEffect(() => {
+      for (const pick of picks) store.want(pick.props.appId);
+    });
+
+    const limit = Math.max(Number(budget.value) || 0, 0);
+    let spent = 0;
+    let saved = 0;
+    const lines = picks.map((pick) => {
+      const game = store.get(pick.props.appId);
+      const off = skipped.includes(pick.props.appId);
+      // Greedy in the model's order: a cheaper pick further down still gets in when a dearer one does not fit.
+      const fits = !!game && game.priced && !off && spent + game.price <= limit;
+      if (fits && game) {
+        spent += game.price;
+        saved += game.saving;
+      }
+      return { pick, game, off, fits };
+    });
+    const chosen = lines.filter((line) => line.fits).map((line) => line.pick.props.appId);
+    const everything = lines.reduce((sum, line) => sum + (line.game?.priced ? line.game.price : 0), 0);
+    const ceiling = Math.max(Math.ceil(Math.max(everything, limit) / 100) * 100, 100);
+    const allAdded = chosen.length > 0 && chosen.every((id) => plan.includes(id));
+
+    return (
+      <section className="planner">
+        <div className="plannerHead">
+          <label htmlFor="planner-budget">Budget</label>
+          <strong>{formatMoney(limit, money)}</strong>
+          <input
+            id="planner-budget"
+            type="range"
+            min={0}
+            max={ceiling}
+            step={ceiling > 2000 ? 50 : 5}
+            value={Math.min(limit, ceiling)}
+            onChange={(event) => budget.setValue(Number(event.target.value))}
+          />
+        </div>
+        <div className="meter" role="img" aria-label={formatMoney(spent, money) + " of " + formatMoney(limit, money) + " used"}>
+          <span style={{ width: (limit > 0 ? Math.min(spent / limit, 1) * 100 : 0) + "%" }} />
+        </div>
+        <ul className="plannerLines">
+          {lines.map(({ pick, game, off, fits }) =>
+            game ? (
+              <li key={pick.props.appId} className={fits ? "in" : off ? "off" : "out"}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!off}
+                    onChange={() =>
+                      setSkipped((list) =>
+                        off ? list.filter((id) => id !== game.appId) : [...list, game.appId],
+                      )
+                    }
+                  />
+                  {game.capsule && <img src={game.capsule} alt="" loading="lazy" />}
+                  <span className="lineText">
+                    <b>{game.name}</b>
+                    <small>{fits || off ? pick.props.reason : "Does not fit this budget."}</small>
+                  </span>
+                </label>
+                <PriceTag game={game} />
+              </li>
+            ) : store.unknown(pick.props.appId) ? null : (
+              <li key={pick.props.appId} className="out bone" />
+            ),
+          )}
+        </ul>
+        <div className="plannerFoot">
+          <div>
+            <span>
+              {chosen.length} games · <b>{formatMoney(spent, money)}</b>
+            </span>
+            <small>
+              {formatMoney(saved, money)} saved · {formatMoney(limit - spent, money)} left
+            </small>
+          </div>
+          <button type="button" className="primary" disabled={!chosen.length || allAdded} onClick={() => addToPlan(chosen)}>
+            <Icon name={allAdded ? "check" : "plus"} size={14} />
+            {allAdded ? "In your haul" : "Add these to my haul"}
+          </button>
+        </div>
+      </section>
+    );
+  },
+});
+
+const CompareRow = defineComponent({
+  name: "CompareRow",
+  description:
+    "One extra comparison row you write yourself, such as \"Play style\" or \"Time to finish\". values: one short phrase per game, in the same order as Compare's appIds. winner: zero-based index of the better game, if one clearly is.",
+  props: z.object({ label: z.string(), values: z.array(z.string()), winner: z.number().optional() }),
+  component: () => null,
+});
+
+const Compare = defineComponent({
+  name: "Compare",
+  description:
+    "Side-by-side table for two to four games. Price, discount, reviews, release year and Steam Deck status are filled in for you. Add CompareRow items only for what the store cannot know.",
+  props: z.object({ appIds: z.array(z.number()), rows: z.array(CompareRow.ref).optional() }),
+  component: function Compare({ props }) {
+    const { store } = useHaul();
+    useSyncExternalStore(store.subscribe, store.snapshot);
+    const ids = (props.appIds ?? []).filter((id) => Number.isInteger(id)).slice(0, 4);
+    useEffect(() => {
+      const timer = setTimeout(() => ids.forEach((id) => store.want(id)), 350);
+      return () => clearTimeout(timer);
+    });
+    const games = ids.map((id) => store.get(id)).filter((g): g is Game => !!g);
+    if (!games.length) return <div className="compare bone tall" />;
+    const cheapest = Math.min(...games.filter((g) => g.priced).map((g) => g.price));
+    const bestReviewed = Math.max(...games.map((g) => g.reviewPct ?? 0));
+    const deck = { verified: "Verified", playable: "Playable", unsupported: "Unsupported", unknown: "Unknown" };
+    return (
+      <div className="compare" style={{ ["--cols" as string]: games.length }}>
+        <div className="compareRow head">
+          <span />
+          {games.map((game) => (
+            <div key={game.appId}>
+              {game.image && <img src={game.image} alt="" loading="lazy" />}
+              <a href={game.url} target="_blank" rel="noreferrer">
+                {game.name}
+              </a>
+            </div>
+          ))}
+        </div>
+        <div className="compareRow">
+          <span>Price now</span>
+          {games.map((game) => (
+            <div key={game.appId} className={game.priced && game.price === cheapest ? "win" : ""}>
+              <PriceTag game={game} />
+            </div>
+          ))}
+        </div>
+        <div className="compareRow">
+          <span>Reviews</span>
+          {games.map((game) => (
+            <div key={game.appId} className={game.reviewPct !== null && game.reviewPct === bestReviewed ? "win" : ""}>
+              <ReviewChip game={game} />
+            </div>
+          ))}
+        </div>
+        <div className="compareRow">
+          <span>Released</span>
+          {games.map((game) => (
+            <div key={game.appId}>{game.year ?? "–"}</div>
+          ))}
+        </div>
+        <div className="compareRow">
+          <span>Steam Deck</span>
+          {games.map((game) => (
+            <div key={game.appId}>{deck[game.deck]}</div>
+          ))}
+        </div>
+        {(props.rows ?? []).map((row, i) =>
+          row?.props?.label ? (
+            <div className="compareRow" key={i + row.props.label}>
+              <span>{row.props.label}</span>
+              {games.map((game, column) => (
+                <div key={game.appId} className={row.props.winner === column ? "win" : ""}>
+                  {row.props.values?.[column] ?? "–"}
+                </div>
+              ))}
+            </div>
+          ) : null,
+        )}
+        <div className="compareRow foot">
+          <span />
+          {games.map((game) => (
+            <div key={game.appId}>
+              <PlanButton appId={game.appId} />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  },
+});
+
+const Verdict = defineComponent({
+  name: "Verdict",
+  description:
+    "A clear call on one game. call: buy, wait (likely cheaper later, or needs patches) or skip. headline: under 8 words. reasons: two or three short facts, each under 14 words.",
+  props: z.object({
+    appId: z.number(),
+    call: z.enum(["buy", "wait", "skip"]),
+    headline: z.string(),
+    reasons: z.array(z.string()),
+  }),
+  component: function Verdict({ props }) {
+    const { game, unknown } = useGame(props.appId);
+    if (unknown) return null;
+    if (!game) return <div className="verdict bone tall" />;
+    return (
+      <section className={"verdict " + props.call}>
+        {game.image && <img src={game.image} alt="" loading="lazy" />}
+        <div className="verdictBody">
+          <span className="call">{props.call}</span>
+          <h2>{props.headline}</h2>
+          <ul>
+            {(props.reasons ?? []).map((reason, i) => (
+              <li key={i}>{reason}</li>
+            ))}
+          </ul>
+          <div className="cardFoot">
+            <span>
+              <b>{game.name}</b> <PriceTag game={game} />
+            </span>
+            <PlanButton appId={game.appId} />
+          </div>
+        </div>
+      </section>
+    );
+  },
+});
+
+const PriceCheck = defineComponent({
+  name: "PriceCheck",
+  description:
+    "Checks one game against its lowest recorded price. Use it whenever the shopper asks if a deal is real, or whether to wait.",
+  props: z.object({ appId: z.number() }),
+  component: function PriceCheck({ props }) {
+    const { tool } = useHaul();
+    const streaming = useIsStreaming();
+    const { game } = useGame(props.appId);
+    const [history, setHistory] = useState<PriceHistory | "failed" | null>(null);
+    useEffect(() => {
+      // Waiting for the stream to end keeps a half-typed id from costing a lookup.
+      if (streaming || !Number.isInteger(props.appId)) return;
+      let live = true;
+      setHistory(null);
+      tool<PriceHistory>("price_history", { appId: props.appId }).then(
+        (result) => live && setHistory(result),
+        () => live && setHistory("failed"),
+      );
+      return () => {
+        live = false;
+      };
+    }, [props.appId, streaming, tool]);
+
+    if (history === "failed" || (history && history.lowestUsd === null))
+      return <p className="note info">No price history on record for {game?.name ?? "this game"}.</p>;
+    if (!history || history.steamUsd === null || history.lowestUsd === null)
+      return <div className="priceCheck bone" />;
+    const usd = (value: number) => "$" + value.toFixed(2);
+    const share = Math.min(history.lowestUsd / Math.max(history.steamUsd, 0.01), 1) * 100;
+    return (
+      <section className={"priceCheck " + (history.atLowest ? "low" : "high")}>
+        <h3>
+          {history.atLowest
+            ? (game?.name ?? "This game") + " has never been cheaper"
+            : (game?.name ?? "This game") + " has been cheaper before"}
+        </h3>
+        <div className="checkBars">
+          <div>
+            <span>Steam today (US)</span>
+            <span className="barTrack">
+              <span className="barFill" style={{ width: "100%" }} />
+            </span>
+            <b>{usd(history.steamUsd)}</b>
+          </div>
+          <div>
+            <span>Lowest on record{history.lowestDate ? ", " + shortDate(history.lowestDate) : ""}</span>
+            <span className="barTrack">
+              <span className="barFill alt" style={{ width: share + "%" }} />
+            </span>
+            <b>{usd(history.lowestUsd)}</b>
+          </div>
+        </div>
+        <small>History is tracked in US dollars across stores by CheapShark, so both prices are shown in USD.</small>
+      </section>
+    );
+  },
+});
+
+const Quotes = defineComponent({
+  name: "Quotes",
+  description:
+    "What real players wrote, from rows returned by the player_voices Query. Never write quotes yourself.",
+  props: z.object({ title: z.string(), rows: Rows, empty: z.string().optional() }),
+  component: function Quotes({ props }) {
+    const loading = useIsQueryLoading();
+    const streaming = useIsStreaming();
+    const voices = (Array.isArray(props.rows) ? props.rows : []).filter(
+      (row): row is Voice => !!row && typeof row.text === "string" && typeof row.url === "string",
+    );
+    return (
+      <section className="quotes">
+        <h2>{props.title}</h2>
+        {!voices.length ? (
+          loading || streaming ? (
+            <div className="quoteWall">
+              <div className="bone tall" />
+              <div className="bone tall" />
+            </div>
+          ) : (
+            <p className="empty">{props.empty ?? "No player comments found for this."}</p>
+          )
+        ) : (
+          <div className={"quoteWall" + (loading ? " refreshing" : "")}>
+            {voices.slice(0, 6).map((voice, i) => (
+              <blockquote key={i + voice.url}>
+                <p>{voice.text}</p>
+                <footer>
+                  <a href={voice.url} target="_blank" rel="noreferrer">
+                    {voice.author} · {voice.source} <Icon name="out" size={12} />
+                  </a>
+                </footer>
+              </blockquote>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  },
+});
+
+/* ---------- Controls bound to $variables ---------- */
+
+const Slider = defineComponent({
+  name: "Slider",
+  description:
+    "A range slider bound to a $variable, usually a price cap that a Query reads. format \"money\" shows the value as a price.",
+  props: z.object({
+    label: z.string(),
+    value: reactive(z.number()),
+    min: z.number(),
+    max: z.number(),
+    step: z.number().optional(),
+    format: FormatSchema.optional(),
+  }),
+  component: function Slider({ props }) {
+    const { money } = useHaul();
+    const field = useStateField(props.label, props.value);
+    const value = Number(field.value) || 0;
+    return (
+      <label className="control slider">
+        <span>
+          {props.label} <b>{formatValue(value, props.format, money)}</b>
+        </span>
+        <input
+          type="range"
+          min={props.min}
+          max={props.max}
+          step={props.step ?? 1}
+          value={value}
+          onChange={(event) => field.setValue(Number(event.target.value))}
+        />
+      </label>
+    );
+  },
+});
+
+const Chips = defineComponent({
+  name: "Chips",
+  description:
+    "Single-choice chips bound to a $variable, such as a tag or a topic that a Query reads. Give three to six options.",
+  props: z.object({ label: z.string(), options: z.array(z.string()), value: reactive(z.string()) }),
+  component: function Chips({ props }) {
+    const field = useStateField(props.label, props.value);
+    return (
+      <div className="control chips" role="group" aria-label={props.label}>
+        <span>{props.label}</span>
+        <div>
+          {(props.options ?? []).map((option) => (
+            <button
+              type="button"
+              key={option}
+              aria-pressed={field.value === option}
+              onClick={() => field.setValue(option)}
+            >
+              {option}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  },
+});
+
+const Controls = defineComponent({
+  name: "Controls",
+  description: "A row holding Slider and Chips controls. Place it above the list they filter.",
+  props: z.object({ items: z.array(z.union([Slider.ref, Chips.ref])) }),
+  component: ({ props, renderNode }) => <div className="controls">{renderNode(props.items)}</div>,
+});
+
+/* ---------- Actions ---------- */
+
+const addToPlan = defineAction({
+  name: "AddToPlan",
+  description: "Adds one game to the shopper's haul (their shopping list) by Steam app id.",
+  params: z.object({ appId: z.number() }),
+});
+
+const Button = defineComponent({
+  name: "Button",
+  description:
+    "A button that runs an action: @AddToPlan(appId), @Set($var, value), @OpenUrl(url), or several in Action([...]).",
+  props: z.object({ label: z.string(), action: action() }),
+  component: function Button({ props }) {
+    const trigger = useTriggerAction();
+    return (
+      <button type="button" className="primary" onClick={() => trigger(props.label, undefined, props.action)}>
+        {props.label}
+      </button>
+    );
+  },
+});
+
+const Lead = defineComponent({
+  name: "Lead",
+  description:
+    "A follow-up the shopper can tap to get a new screen. label: under 6 words. ask: the full question to answer next, written as the shopper would ask it.",
+  props: z.object({ label: z.string(), ask: z.string() }),
+  component: function Lead({ props }) {
+    const trigger = useTriggerAction();
+    const streaming = useIsStreaming();
+    return (
+      <button
+        type="button"
+        className="lead"
+        disabled={streaming}
+        onClick={() => trigger(props.ask)}
+      >
+        {props.label}
+        <Icon name="arrow" size={14} />
+      </button>
+    );
+  },
+});
+
+const Leads = defineComponent({
+  name: "Leads",
+  description: "Two or three Lead follow-ups. Always the last block of a Screen.",
+  props: z.object({ items: z.array(Lead.ref) }),
+  component: ({ props, renderNode }) => <nav className="leads">{renderNode(props.items)}</nav>,
+});
+
+/* ---------- Root ---------- */
+
+const Screen = defineComponent({
+  name: "Screen",
+  description:
+    "The whole answer. title: under 9 words, states the answer. subtitle: one sentence of context. blocks: the working parts, most important first.",
+  props: z.object({
+    title: z.string(),
+    subtitle: z.string(),
+    blocks: z.array(
+      z.union([
+        Stats.ref,
+        BudgetPlanner.ref,
+        Shelf.ref,
+        DealGrid.ref,
+        Compare.ref,
+        Verdict.ref,
+        PriceCheck.ref,
+        Quotes.ref,
+        Controls.ref,
+        BarChart.ref,
+        Note.ref,
+        Text.ref,
+        Button.ref,
+        Leads.ref,
+      ]),
+    ),
+  }),
+  component: ({ props, renderNode }) => (
+    <article className="screen">
+      <header>
+        <h1>{props.title}</h1>
+        {props.subtitle && <p>{props.subtitle}</p>}
+      </header>
+      {renderNode(props.blocks)}
+    </article>
+  ),
+});
+
+export const library = createLibrary({
+  root: "Screen",
+  components: [
+    Screen,
+    Stats,
+    Stat,
+    BudgetPlanner,
+    Pick,
+    Shelf,
+    DealGrid,
+    Compare,
+    CompareRow,
+    Verdict,
+    PriceCheck,
+    Quotes,
+    Controls,
+    Slider,
+    Chips,
+    BarChart,
+    Note,
+    Text,
+    Button,
+    Leads,
+    Lead,
+  ],
+  actions: [addToPlan],
+  componentGroups: [
+    { name: "Page", components: ["Screen", "Stats", "Stat", "Note", "Text", "BarChart"] },
+    {
+      name: "Games",
+      components: ["BudgetPlanner", "Pick", "Shelf", "DealGrid", "Compare", "CompareRow", "Verdict", "PriceCheck", "Quotes"],
+      notes: [
+        "- Pick, Compare, Verdict and PriceCheck take Steam app ids. Use only ids listed in the shopper's data. For any other game, run a Query and show its rows in a DealGrid.",
+        "- Never type a price, discount or review score into text. The components show the real ones.",
+      ],
+    },
+    {
+      name: "Controls and actions",
+      components: ["Controls", "Slider", "Chips", "Button", "Leads", "Lead"],
+      notes: [
+        "- A Slider or Chips control must be bound to a $variable that a Query argument reads, so moving it refreshes the list without asking you again.",
+      ],
+    },
+  ],
+});
+
+export default library;

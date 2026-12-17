@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local runs. Both are optional: without them the app uses its
+# built-in planner and labelled sample quotes.
+LLM_API_KEY=
+MONID_API_KEY=
