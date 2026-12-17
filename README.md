@@ -2,34 +2,48 @@
 
 Ask your Steam wishlist a question. Get a screen you can use, not a paragraph.
 
-Haul is a Steam sale copilot. Paste a Steam profile, or use the sample wishlist, and ask things like "what should I buy with $60?" or "is Baldur's Gate 3 worth it, or should I wait?". Every answer is a working screen written in [OpenUI Lang](https://www.openui.com): a budget planner you can drag, a deal grid with filters, a verdict with the price record and what players on Reddit say.
+Haul is a Steam sale copilot. Paste a Steam profile, or use the sample wishlist, and ask things like "what should I buy with $60?", "is Hogwarts Legacy worth it, or should I wait?" or "check my haul". Every answer is a working screen written in [OpenUI Lang](https://www.openui.com): a budget planner you can drag and pin, a verdict with the price record and what players on Reddit say, a haul check with one-tap swaps, a friend's wishlist to pick a gift from.
 
 Built by cosmo for [Burn The Chat](https://www.burnthechat.com), the OpenUI buildathon. Application track.
 
-![The home screen: 28 wishlist games on sale, biggest savings, and the haul on a receipt](docs/home.jpeg)
+![The home screen: picks for the shopper's taste, what is on sale, and the haul on a receipt](docs/home.jpeg)
 
 ## What a question turns into
 
 | You ask | You get |
 | --- | --- |
-| What should I buy with $60? | A budget planner. Drag the budget and the picks refit on the spot. One tap adds them to your haul. |
-| Is this game worth it, or should I wait? | A buy, wait or skip verdict, today's price against the lowest price on record, and answers from the Reddit thread that asks the same question. |
-| Compare these two | A side by side table and one verdict. |
+| What should I buy with $60? | A budget planner. Drag the budget and the picks refit on the spot. Pin a must-have and the rest is refit around it for the best value. One tap adds them to your haul. |
+| Is this game worth it, or should I wait? | A buy, wait or skip verdict, today's price against the lowest price on record, and what players said: reasons to buy and reasons to wait, each linked to the Reddit comment it comes from. Works for any game on Steam, not only your wishlist. |
+| Check my haul | What each game adds, the total against your budget, a rough playtime, games of the same kind flagged, and swaps you apply with one tap. |
+| Pick a gift for a friend | Their wishlist at your prices. Paste their profile, set a budget, and switch between everything, on sale, games you both want and co-op games. A sample friend is built in. |
+| Compare these two | A side by side table and one verdict. Either game can be one you have not wishlisted. |
 | Find co-op games under $15 | A deal grid with a price slider and tag chips. Moving them reruns the search with no model call. |
 | Which of my games run well on Steam Deck? | Your wishlist filtered and counted on the page, with controls to change the filter. |
 
-![A budget screen: the slider, the picks that fit, and the haul filled from it](docs/budget.jpeg)
+![A budget screen: the slider, one pinned game, and the picks refit around it](docs/budget.jpeg)
 
-![A verdict: buy now, the price record, and the data receipt with what each lookup cost](docs/verdict.jpeg)
+![A haul check: games of the same kind flagged, playtime per game, and two swaps](docs/haul.jpeg)
 
-![What players say: answers from the top Reddit thread, read through Monid](docs/players.jpeg)
+![A verdict on a game that is not on the wishlist, with the price record and the data receipt](docs/verdict.jpeg)
+
+![What players say: reasons to buy and reasons to wait, each linked to its Reddit comment](docs/players.jpeg)
+
+![Gift mode: a friend's wishlist, filtered to the games both people want](docs/gift.jpeg)
+
+## It ranks for you
+
+Tell Haul what you like once: kinds of games, alone or with others, short or long, PC or Steam Deck. It takes about 20 seconds and is kept in your browser only. After that the home screen opens on picks for your taste, plans and verdicts are ranked with it, and a game that will not run on your Steam Deck is called out instead of recommended.
+
+![The taste panel](docs/taste.jpeg)
 
 ## How OpenUI does the work
 
 The model does not write chat text. It writes an OpenUI Lang program, and `@openuidev/react-lang` renders it as it streams.
 
-- **A library made for this job.** 21 components in [`src/library/index.tsx`](src/library/index.tsx): `Screen`, `BudgetPlanner`, `Pick`, `DealGrid`, `Verdict`, `PriceCheck`, `Quotes`, `Compare`, `Controls`, `Slider`, `Chips`, `Stats`, `BarChart` and more. The system prompt is generated from the library with `generateSystemPrompt`, so the model only knows these parts.
+- **A library made for this job.** 25 components in [`src/library/index.tsx`](src/library/index.tsx): `Screen`, `BudgetPlanner`, `Pick`, `DealGrid`, `Verdict`, `PriceCheck`, `Quotes`, `Compare`, `HaulCheck`, `Swap`, `FriendPicker`, `Controls`, `Slider`, `Chips`, `Stats`, `BarChart` and more. The system prompt is generated from the library with `generateSystemPrompt`, so the model only knows these parts.
 - **The model cannot invent a price.** It writes Steam app ids. Each component looks the game up in a live store and draws the name, art, price, discount and reviews itself. The prompt also bans prices and percentages in any text the model writes.
+- **Any game, by name.** A game named in a question is looked up in the Steam store before the model is called, and handed to it as a row of real data. A store result counts only when it is the game that was asked for, so a stray word never turns into a verdict.
+- **Screens that stay right while you use them.** A haul check is written once, but its totals, its overlap notes and its swap cards read the live haul, so they follow every swap and removal.
 - **Screens that work without the model.** Lists that can be narrowed use `$variables`, `Query` and `@Filter`. Moving a slider or tapping a chip refreshes the data straight from the tool, so the screen keeps working with no new model call.
 - **One budget everywhere.** `$budget` on a screen and the budget on the receipt are the same number, synced both ways through `initialState` and `onStateUpdate`.
 - **Actions.** Follow-up buttons use `@ToAssistant`. A custom `AddToPlan(appId)` action lets a screen put games in the haul.
@@ -38,19 +52,23 @@ The model does not write chat text. It writes an OpenUI Lang program, and `@open
 
 "View source" on any screen shows the program behind it:
 
-![A model-written Steam Deck screen next to the OpenUI Lang that produced it](docs/source.jpeg)
+![A model-written haul check next to the OpenUI Lang that produced it](docs/source.jpeg)
+
+A list the shopper can narrow is written with `$variables`, a `Query` and `@Filter`. This is the gift screen:
 
 ```
-root = Screen("Your wishlist on Steam Deck", "Verified games first. Switch the status or cap the price.", [stats, controls, grid, leads])
-$status = "verified"
-$cap = 40
-list = Query("wishlist", {}, {rows: []})
-match = @Filter(@Filter(list.rows, "deck", "==", $status), "price", "<=", $cap)
-stats = Stats([s1, s2])
-s1 = Stat("Games that match", @Count(match), "count")
-s2 = Stat("All of them cost", @Sum(match.price), "money")
-controls = Controls([Chips("Deck status", ["verified", "playable"], $status), Slider("Price cap", $cap, 0, 50, 5, "money")])
-grid = DealGrid(@Sort(match, "reviewPct", "desc"), "Nothing matches. Raise the cap.")
+root = Screen("A gift from their wishlist", "Paste a friend's Steam profile. The picks are theirs, the prices are yours.", [who, controls, count, grid, leads])
+$friend = ""
+$cap = 20
+$show = "Everything"
+theirs = Query("friend_wishlist", {profile: $friend}, {rows: [], friend: null, problem: ""})
+who = FriendPicker("Their Steam profile link or name", $friend, theirs.friend, theirs.problem)
+match = @Filter(@Filter(theirs.rows, "shelf", "contains", $show), "price", "<=", $cap)
+controls = Controls([Slider("Budget for one game", $cap, 0, 60, 2, "money"), Chips("Show", ["Everything", "On sale", "We both want", "Co-op for two"], $show)])
+count = Stats([c1, c2])
+c1 = Stat("On their wishlist", @Count(theirs.rows), "count")
+c2 = Stat("Fit this budget", @Count(match), "count")
+grid = DealGrid(match, "No games to show yet. Paste a profile above, or raise the budget.", 12)
 ```
 
 ## How Monid is used
@@ -63,6 +81,8 @@ Steam knows the price. It does not know whether a game is worth your evening. Fo
 | Read the answers in the best thread | `litescrape` `/reddit/post` | $0.00015 | $0.001 |
 
 - A verdict costs about $0.002 the first time. Results are cached for 6 hours, so the next shopper who asks about the same game pays nothing.
+- The answers are then summed up for the shopper's question: up to three reasons to buy and three to wait. A point is kept only if it names a comment that exists, so every point links to its source. The summary loads after the comments, so they never wait on it.
+- A subreddit bot's pinned notice is dropped. It is not a player talking.
 - Threads are kept only if the title names the game as whole words. A search for Silksong does not return Hollow Knight threads. A thread that asks the shopper's question and has plenty of replies is opened first.
 - Every screen has a **data receipt**: each source, the endpoint, and the cost down to a thousandth of a cent. The amount comes from Monid's own `billing.reportedCost`, not from a guess.
 - Without a Monid key the rest of the app works and the quotes block says what is missing.
@@ -74,9 +94,10 @@ The code is in [`worker/monid.ts`](worker/monid.ts).
 | Data | Source | Cost |
 | --- | --- | --- |
 | Wishlist, prices, discounts, reviews, Steam Deck status | Steam's public store endpoints, no key | free |
+| A game by name, a friend's wishlist | Steam's public store search and wishlist endpoints, no key | free |
 | Lowest price on record | CheapShark | free |
 | Player answers | Reddit, through Monid | about $0.002 per uncached verdict |
-| Screens | Any OpenAI-compatible model. Set up for the OpenUI Gateway with a free model. | free tier |
+| Screens, and the summary of player answers | Any OpenAI-compatible model. Set up for the OpenUI Gateway with a free model. | free tier |
 
 Prices show in the shopper's own store region and currency. Haul is not affiliated with Valve, Reddit or CheapShark.
 
@@ -118,7 +139,7 @@ To use your own wishlist, your Steam profile and game details must be public.
 src/library/   the OpenUI component library and its game store
 src/App.tsx    the shell: screen trail, renderer, haul and data receipt
 worker/        Cloudflare Worker: Steam, CheapShark, Monid, prompt, planner, model stream
-shared/        types used by both sides
+shared/        types, the budget fit and the haul overlap rules, used by both sides
 test/          unit tests
 ```
 
@@ -130,3 +151,6 @@ One Cloudflare Worker serves the app and the API. Model answers to fresh questio
 - Rate limits are best effort, counted per Cloudflare data centre.
 - Reddit thread quality depends on the game. Small games may have no thread that fits.
 - Price history is in US dollars, whatever the store region.
+- Playtime on a haul check is the model's rough estimate, and is labelled that way. The store has no such number.
+- A first-time verdict makes one extra model call for the summary of player answers.
+- Two games count as the same kind when they share one of their two leading Steam tags, so the call is only as good as the tags.

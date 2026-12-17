@@ -1653,6 +1653,8 @@ input[type="range"] {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  /* The rows reflow by the room this block has, which the source pane halves on a wide screen. */
+  container-type: inline-size;
 }
 
 .stat.warn {
@@ -1721,6 +1723,30 @@ input[type="range"] {
 
 .remove:hover {
   color: var(--skip);
+}
+
+/* In a narrow column the name gets a row to itself; the hours, price and links sit under it. */
+@container (max-width: 760px) {
+  .haulCheck .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .haulLines li {
+    flex-wrap: wrap;
+    gap: 8px 10px;
+  }
+
+  .haulLines img {
+    display: none;
+  }
+
+  .haulLines .lineText {
+    flex: 1 1 100%;
+  }
+
+  .haulLines .price {
+    margin-right: auto;
+  }
 }
 
 .swaps h2 {
@@ -2005,8 +2031,7 @@ input[type="range"] {
     border-top: 4px solid var(--tone);
   }
 
-  .plannerLines img,
-  .haulLines img {
+  .plannerLines img {
     display: none;
   }
 
@@ -2026,20 +2051,6 @@ input[type="range"] {
 
   .swapGrid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* The name gets a row to itself; the hours, price and links sit under it. */
-  .haulLines li {
-    flex-wrap: wrap;
-    gap: 8px 10px;
-  }
-
-  .haulLines .lineText {
-    flex: 1 1 100%;
-  }
-
-  .haulLines .price {
-    margin-right: auto;
   }
 
   .tasteNudge {
