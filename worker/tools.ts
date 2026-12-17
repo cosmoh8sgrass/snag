@@ -1,15 +1,21 @@
 import type { ToolSpec } from "@openuidev/lang-core";
-import type { Game, Session } from "../shared/types.ts";
+import type { Friend, Game, GiftRow, Session } from "../shared/types.ts";
 import { priceHistory } from "./cheapshark.ts";
 import type { Env } from "./env.ts";
 import { playerVoices, threadAnswers } from "./monid.ts";
 import { findDeals, getGames, getWishlist, moneyFrom, resolveProfile, SteamError, type DealQuery } from "./steam.ts";
+import { playerTake } from "./take.ts";
 
 /** A wishlist anyone can try. Real store data, no Steam account needed. */
 const SAMPLE_WISHLIST = [
   1145350, 1030300, 1086940, 1245620, 2379780, 1903340, 1091500, 632470, 1426210, 2001120, 548430,
   1174180, 753640, 526870, 1868140, 814380, 1687950, 1771300, 1145360, 367520, 504230, 646570,
   413150, 292030, 427520, 1966720, 553850, 1794680, 105600, 620,
+];
+// A friend anyone can try the gift screen with. It shares a few games with the sample wishlist.
+const SAMPLE_FRIEND = [
+  1426210, 892970, 548430, 648800, 728880, 632360, 413150, 322330, 1313140, 588650, 1092790, 268910, 739630,
+  1172620, 553850, 477160, 1145360,
 ];
 const MAX_WISHLIST = 160;
 
@@ -60,6 +66,24 @@ export const TOOL_SPECS: ToolSpec[] = [
       },
     },
     outputSchema: { type: "object", properties: { rows: { type: "array", items: gameRow } } },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "friend_wishlist",
+    description:
+      "A friend's public Steam wishlist, their most wanted game first, priced in the shopper's region. For gifts and for games both people want. profile is the $variable a FriendPicker writes. Each row also has shelf, the list of groups it belongs to: \"Everything\", \"On sale\", \"We both want\" (also on the shopper's wishlist), \"Co-op for two\".",
+    inputSchema: {
+      type: "object",
+      properties: { profile: { type: "string", description: "The friend's Steam profile link or name. Empty until the shopper types one." } },
+    },
+    outputSchema: {
+      type: "object",
+      properties: {
+        rows: { type: "array", items: { ...gameRow, properties: { ...gameRow.properties, shelf: { type: "array", items: { type: "string" } } } } },
+        friend: { type: "object", description: "Who was found, or null. Pass it to FriendPicker as it is." },
+        problem: { type: "string", description: "Why the wishlist could not be read, or empty. Pass it to FriendPicker." },
+      },
+    },
     annotations: { readOnlyHint: true },
   },
   {
@@ -139,6 +163,40 @@ function mode(values: number[]): number {
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
 }
 
+/** The chips of the gift screen a friend's game shows under. */
+export function shelves(game: Game, alsoMine: boolean): string[] {
+  return [
+    "Everything",
+    ...(game.discount > 0 ? ["On sale"] : []),
+    ...(alsoMine ? ["We both want"] : []),
+    ...(game.tags.some((tag) => /co-?op/i.test(tag)) ? ["Co-op for two"] : []),
+  ];
+}
+
+type FriendResult = { rows: GiftRow[]; friend: Friend | null; problem: string };
+
+/** A friend's wishlist at the shopper's prices. A profile that cannot be read is an answer, not an error: the screen says why. */
+async function friendWishlist(profile: string, shopper: Shopper): Promise<FriendResult> {
+  try {
+    const sample = profile.toLowerCase() === "sample";
+    const friend = sample ? { steamId: "", name: "Sample friend", avatar: "" } : await resolveProfile(profile);
+    const ids = sample ? SAMPLE_FRIEND : await getWishlist(friend.steamId);
+    const [theirs, mine] = await Promise.all([getGames(ids.slice(0, MAX_WISHLIST), shopper.cc), loadWishlist(shopper)]);
+    const wanted = new Set(mine.games.map((game) => game.appId));
+    const rows = theirs.filter((game) => game.priced).map((game) => ({ ...game, shelf: shelves(game, wanted.has(game.appId)) }));
+    if (!rows.length)
+      return { rows: [], friend: null, problem: friend.name + "'s wishlist is empty or private. They can open it in Steam under Profile > Edit Profile > Privacy > Game details." };
+    return {
+      rows,
+      friend: { name: friend.name, avatar: friend.avatar, total: ids.length, onSale: rows.filter((game) => game.discount > 0).length },
+      problem: "",
+    };
+  } catch (error) {
+    if (error instanceof SteamError) return { rows: [], friend: null, problem: error.message };
+    throw error;
+  }
+}
+
 const number = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
 
@@ -175,6 +233,18 @@ export async function runTool(
       const url = text(args.url);
       if (!url) throw new ToolError("thread_answers needs a thread link.");
       return threadAnswers(env, url);
+    }
+    // Its own call, so the comments show as soon as they are read and never wait on the summary.
+    case "thread_take": {
+      const url = text(args.url);
+      if (!url) throw new ToolError("thread_take needs a thread link.");
+      const answers = await threadAnswers(env, url);
+      return playerTake(env, { url, game: text(args.game) ?? "", topic: text(args.topic) ?? "" }, answers.rows);
+    }
+    case "friend_wishlist": {
+      const profile = text(args.profile);
+      if (!profile) return { rows: [], friend: null, problem: "" } satisfies FriendResult;
+      return friendWishlist(profile.slice(0, 200), shopper);
     }
     case "price_history": {
       const appId = number(args.appId);

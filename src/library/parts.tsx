@@ -3,12 +3,14 @@ import type { Game } from "../../shared/types";
 import { compactCount } from "../lib/format";
 import { useHaul } from "./context";
 
-export function Icon({ name, size = 16 }: { name: "plus" | "check" | "out" | "arrow"; size?: number }) {
+export function Icon({ name, size = 16 }: { name: "plus" | "check" | "out" | "arrow" | "pin" | "swap"; size?: number }) {
   const paths = {
     plus: "M12 5v14M5 12h14",
     check: "M5 12.5l4.5 4.5L19 7.5",
     out: "M9 5h10v10M19 5L6 18",
     arrow: "M5 12h14M13 6l6 6-6 6",
+    pin: "M9 4h6l-1 5 3 4H7l3-4-1-5zM12 13v7",
+    swap: "M4 8h14l-3-3M20 16H6l3 3",
   };
   return (
     <svg

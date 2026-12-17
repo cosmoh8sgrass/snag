@@ -192,6 +192,21 @@ export async function getWishlist(steamId: string): Promise<number[]> {
   return value;
 }
 
+/** What the store lists for a name, best match first. Soundtracks and add-ons come back too. */
+export async function searchStore(term: string, cc: string): Promise<{ appId: number; name: string }[]> {
+  const words = term.trim().slice(0, 80);
+  if (!words) return [];
+  const { value } = await cached("storesearch-v1-" + cc + "-" + words.toLowerCase(), 21600, async () => {
+    const data = await getJson<{ items?: { type?: string; id?: number; name?: string }[] }>(
+      "https://store.steampowered.com/api/storesearch/?" + new URLSearchParams({ term: words, cc, l: "english" }),
+    );
+    return (data.items ?? [])
+      .filter((item) => item.type === "app" && Number.isInteger(item.id) && !!item.name)
+      .map((item) => ({ appId: item.id!, name: item.name! }));
+  });
+  return value;
+}
+
 export type DealQuery = {
   term?: string;
   maxPrice?: number;

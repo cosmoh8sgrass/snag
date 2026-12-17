@@ -2,7 +2,7 @@
   "root": "Screen",
   "components": {
     "Screen": {
-      "signature": "Screen(title: string, subtitle: string, blocks: (Stats | BudgetPlanner | Shelf | DealGrid | Compare | Verdict | PriceCheck | Quotes | Controls | BarChart | Note | Text | Button | Leads)[])",
+      "signature": "Screen(title: string, subtitle: string, blocks: (Stats | BudgetPlanner | Shelf | DealGrid | Compare | Verdict | PriceCheck | Quotes | HaulCheck | FriendPicker | Controls | BarChart | Note | Text | Button | Leads)[])",
       "description": "The whole answer. title: under 9 words, states the answer. subtitle: one sentence of context. blocks: the working parts, most important first."
     },
     "Stats": {
@@ -15,7 +15,7 @@
     },
     "BudgetPlanner": {
       "signature": "BudgetPlanner(budget: $binding<number>, picks: Pick[])",
-      "description": "The answer to any \"what should I buy with X\" question. Pass a $budget variable and Pick items in the order you would buy them, best first. The shopper drags the budget and the plan refits instantly, so list more picks than the budget covers (8 to 12)."
+      "description": "The answer to any \"what should I buy with X\" question. Pass a $budget variable and Pick items in the order you would buy them, best first. The shopper drags the budget and pins the games they must have, and the plan refits around the pins for the best value, so list more picks than the budget covers (8 to 12)."
     },
     "Pick": {
       "signature": "Pick(appId: number, reason: string, badge?: string)",
@@ -47,7 +47,23 @@
     },
     "Quotes": {
       "signature": "Quotes(title: string, rows: Rows, empty?: string)",
-      "description": "What real players wrote on Reddit. rows come from the player_voices Query; the component opens the top thread and shows the answers. Never write quotes yourself."
+      "description": "What real players wrote on Reddit. rows come from the player_voices Query; the component opens the top thread, sums the answers up as reasons to buy and reasons to wait, and shows the comments behind them. Never write quotes or a summary yourself."
+    },
+    "HaulCheck": {
+      "signature": "HaulCheck(items: HaulItem[], swaps?: Swap[])",
+      "description": "The answer to \"check my haul\". Lists the haul with live prices, adds the money up against the budget and your hours up into playtime, flags games of the same kind, and offers your swaps. items: one HaulItem per game in the haul. swaps: zero to three Swap items."
+    },
+    "HaulItem": {
+      "signature": "HaulItem(appId: number, role: string, hours?: number)",
+      "description": "One game in the shopper's haul, inside a HaulCheck. role: what this game adds to the haul, under 8 words. hours: your rough estimate of the hours it takes to finish, when you know the game."
+    },
+    "Swap": {
+      "signature": "Swap(dropAppId: number, addAppIds: number[], why: string)",
+      "description": "One change to the haul, inside a HaulCheck: drop one game the haul holds and add zero to two games in its place. why: one sentence, under 24 words, with no prices in it. The shopper applies it with one tap."
+    },
+    "FriendPicker": {
+      "signature": "FriendPicker(label: string, value: $binding<string>, friend?: any, problem?: string)",
+      "description": "A box where the shopper pastes a friend's Steam profile. It writes the $variable that a friend_wishlist Query reads, and shows who was found. friend and problem come straight from that Query: theirs.friend and theirs.problem."
     },
     "Controls": {
       "signature": "Controls(items: (Slider | Chips)[])",
@@ -109,7 +125,10 @@
         "CompareRow",
         "Verdict",
         "PriceCheck",
-        "Quotes"
+        "Quotes",
+        "HaulCheck",
+        "HaulItem",
+        "Swap"
       ],
       "notes": [
         "- Pick, Compare, Verdict and PriceCheck take Steam app ids. Use only ids listed in the shopper's data. For any other game, run a Query and show its rows in a DealGrid.",
@@ -122,6 +141,7 @@
         "Controls",
         "Slider",
         "Chips",
+        "FriendPicker",
         "Button",
         "Leads",
         "Lead"
@@ -177,6 +197,18 @@
       "Quotes": {
         "$ref": "#/$defs/Quotes"
       },
+      "HaulCheck": {
+        "$ref": "#/$defs/HaulCheck"
+      },
+      "HaulItem": {
+        "$ref": "#/$defs/HaulItem"
+      },
+      "Swap": {
+        "$ref": "#/$defs/Swap"
+      },
+      "FriendPicker": {
+        "$ref": "#/$defs/FriendPicker"
+      },
       "Controls": {
         "$ref": "#/$defs/Controls"
       },
@@ -218,6 +250,10 @@
       "Verdict",
       "PriceCheck",
       "Quotes",
+      "HaulCheck",
+      "HaulItem",
+      "Swap",
+      "FriendPicker",
       "Controls",
       "Slider",
       "Chips",
@@ -266,6 +302,12 @@
                 },
                 {
                   "$ref": "#/$defs/Quotes"
+                },
+                {
+                  "$ref": "#/$defs/HaulCheck"
+                },
+                {
+                  "$ref": "#/$defs/FriendPicker"
                 },
                 {
                   "$ref": "#/$defs/Controls"
@@ -366,7 +408,7 @@
           "picks"
         ],
         "additionalProperties": false,
-        "description": "The answer to any \"what should I buy with X\" question. Pass a $budget variable and Pick items in the order you would buy them, best first. The shopper drags the budget and the plan refits instantly, so list more picks than the budget covers (8 to 12)."
+        "description": "The answer to any \"what should I buy with X\" question. Pass a $budget variable and Pick items in the order you would buy them, best first. The shopper drags the budget and pins the games they must have, and the plan refits around the pins for the best value, so list more picks than the budget covers (8 to 12)."
       },
       "Pick": {
         "type": "object",
@@ -540,7 +582,94 @@
           "rows"
         ],
         "additionalProperties": false,
-        "description": "What real players wrote on Reddit. rows come from the player_voices Query; the component opens the top thread and shows the answers. Never write quotes yourself."
+        "description": "What real players wrote on Reddit. rows come from the player_voices Query; the component opens the top thread, sums the answers up as reasons to buy and reasons to wait, and shows the comments behind them. Never write quotes or a summary yourself."
+      },
+      "HaulCheck": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/HaulItem"
+            }
+          },
+          "swaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Swap"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "The answer to \"check my haul\". Lists the haul with live prices, adds the money up against the budget and your hours up into playtime, flags games of the same kind, and offers your swaps. items: one HaulItem per game in the haul. swaps: zero to three Swap items."
+      },
+      "HaulItem": {
+        "type": "object",
+        "properties": {
+          "appId": {
+            "type": "number"
+          },
+          "role": {
+            "type": "string"
+          },
+          "hours": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "appId",
+          "role"
+        ],
+        "additionalProperties": false,
+        "description": "One game in the shopper's haul, inside a HaulCheck. role: what this game adds to the haul, under 8 words. hours: your rough estimate of the hours it takes to finish, when you know the game."
+      },
+      "Swap": {
+        "type": "object",
+        "properties": {
+          "dropAppId": {
+            "type": "number"
+          },
+          "addAppIds": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dropAppId",
+          "addAppIds",
+          "why"
+        ],
+        "additionalProperties": false,
+        "description": "One change to the haul, inside a HaulCheck: drop one game the haul holds and add zero to two games in its place. why: one sentence, under 24 words, with no prices in it. The shopper applies it with one tap."
+      },
+      "FriendPicker": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "friend": {},
+          "problem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "additionalProperties": false,
+        "description": "A box where the shopper pastes a friend's Steam profile. It writes the $variable that a friend_wishlist Query reads, and shows who was found. friend and problem come straight from that Query: theirs.friend and theirs.problem."
       },
       "Controls": {
         "type": "object",

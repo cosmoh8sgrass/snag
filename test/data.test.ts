@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Game, Thread } from "../shared/types.ts";
 import { formatMoney } from "../src/lib/format.ts";
-import { bestFirst, htmlToText, spokenNames } from "../worker/monid.ts";
+import { bestFirst, htmlToText, playerAnswers } from "../worker/monid.ts";
+import { spokenNames } from "../worker/names.ts";
 import { moneyFrom, reviewScore } from "../worker/steam.ts";
 
 const priced = (priceText: string) => [{ priced: true, priceText } as Game];
@@ -68,6 +69,8 @@ const thread = (title: string, replies: number): Thread => ({
   author: "u/x",
   score: 0,
   text: "",
+  game: "Hades II",
+  topic: "worth it",
 });
 
 test("the thread opened first asks the shopper's question and has many answers", () => {
@@ -82,4 +85,24 @@ test("the thread opened first asks the shopper's question and has many answers",
   );
   assert.equal(ranked[0].title, "Is Hades II worth it?");
   assert.equal(ranked.at(-1)?.title, "After 20 hours, here is my honest review of Hades II");
+});
+
+const comment = (author: string, html: string) => ({
+  author,
+  link: "https://www.reddit.com/r/x/comments/1/t/" + author.slice(2) + "/",
+  content_html: "<p>" + html + "</p>",
+  depth: 0,
+  score: 1,
+});
+
+test("a moderator bot's notice is not a player's answer", () => {
+  const answers = playerAnswers(
+    [
+      comment("u/AutoModerator", "Moderator Announcement: welcome to the subreddit, do not forget to check out our Discord server."),
+      comment("u/some_player", "It is worth it if you like exploring, the castle alone took me a whole weekend."),
+    ],
+    "r/x",
+    "Is it worth it?",
+  );
+  assert.deepEqual(answers.map((voice) => voice.author), ["u/some_player"]);
 });

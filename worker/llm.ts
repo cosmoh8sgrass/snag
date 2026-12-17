@@ -10,6 +10,30 @@ export class LlmError extends Error {
 
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 
+/** One whole answer in one piece, for small jobs such as summing up comments. */
+export async function completeText(
+  env: Env,
+  messages: ChatMessage[],
+  signal: AbortSignal,
+  maxTokens: number,
+): Promise<string> {
+  const response = await fetch(env.LLM_BASE_URL.replace(/\/+$/, "") + "/chat/completions", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + env.LLM_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: env.LLM_MODEL,
+      messages,
+      temperature: 0.2,
+      max_tokens: maxTokens,
+      ...(env.LLM_REASONING_EFFORT ? { reasoning_effort: env.LLM_REASONING_EFFORT } : {}),
+    }),
+    signal,
+  });
+  if (!response.ok) throw new LlmError(response.status, (await response.text().catch(() => "")).slice(0, 300));
+  const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
+  return data.choices?.[0]?.message?.content ?? "";
+}
+
 /**
  * Streams plain text from any OpenAI-compatible chat endpoint. OpenUI Gateway, Nebius Token
  * Factory and OpenAI all speak this, so the provider is only configuration.

@@ -1,6 +1,7 @@
 import type { Receipt, Thread, Voice } from "../shared/types.ts";
 import { cached } from "./cache.ts";
 import type { Env } from "./env.ts";
+import { spokenNames } from "./names.ts";
 
 export class MonidError extends Error {}
 
@@ -50,25 +51,6 @@ const NO_KEY = "Player comments need a Monid API key on the server.";
 
 const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
-/**
- * The names players use for a game, the likeliest first. "The Witcher 3: Wild Hunt - Complete
- * Edition" is "The Witcher 3" on Reddit, and "Hollow Knight: Silksong" is "Silksong", but never
- * "Hollow Knight", which is a different game.
- */
-export function spokenNames(game: string): string[] {
-  const full = game.replace(/[™®©]/g, "").split(/\s+[-–—]\s+/)[0].trim();
-  const colon = full.indexOf(": ");
-  if (colon < 0) return [full];
-  const series = full.slice(0, colon).trim();
-  const subtitle = full.slice(colon + 2).trim();
-  const names: string[] = [];
-  // A series name stands for this game only when it carries a number or is one distinctive word.
-  if (/\d/.test(series) || (!series.includes(" ") && series.length >= 5)) names.push(series);
-  if (subtitle.length >= 6) names.push(subtitle);
-  names.push(full);
-  return names;
-}
-
 const clip = (text: string, max: number) => (text.length > max ? text.slice(0, max - 1).trimEnd() + "…" : text);
 
 type RedditPost = {
@@ -83,7 +65,7 @@ type RedditPost = {
   over_18?: boolean | null;
 };
 
-function toThread(post: RedditPost, names: string[]): Thread | undefined {
+function toThread(post: RedditPost, names: string[], game: string, topic: string): Thread | undefined {
   const title = post.title?.trim();
   // Site-wide search drifts off topic, so a thread counts only when its title names the game.
   if (!title || post.over_18 || !names.some((name) => (" " + plain(title) + " ").includes(" " + plain(name) + " "))) return;
@@ -97,6 +79,8 @@ function toThread(post: RedditPost, names: string[]): Thread | undefined {
     score: post.score ?? 0,
     replies: post.num_comments ?? 0,
     text: clip((post.selftext ?? "").replace(/\s+/g, " ").trim(), 420),
+    game,
+    topic,
   };
 }
 
@@ -130,14 +114,14 @@ export async function playerVoices(
   const names = spokenNames(game.slice(0, 120));
   const name = names[0];
   const query = ('"' + name + '" ' + topic).trim().slice(0, 160);
-  const { value, hit } = await cached("threads-v2-" + query.toLowerCase(), 21600, async () => {
+  const { value, hit } = await cached("threads-v3-" + query.toLowerCase(), 21600, async () => {
     const { output, usd } = await run(env, {
       ...SEARCH,
       input: { queryParams: { query, filter: "posts", sort: "relevance", timeframe: "year" } },
       maxCost: 0.004,
     });
     const posts = (output as { posts?: RedditPost[] } | null)?.posts ?? [];
-    const threads = posts.map((post) => toThread(post, names)).filter((thread) => !!thread);
+    const threads = posts.map((post) => toThread(post, names, name, topic)).filter((thread) => !!thread);
     // A thread nobody answered has nothing to quote.
     const answered = threads.filter((thread) => thread.replies >= 5);
     return { rows: bestFirst(answered.length ? answered : threads, topic).slice(0, 4), usd };
@@ -145,7 +129,7 @@ export async function playerVoices(
   return {
     rows: value.rows,
     // A cached answer was paid for once; showing it again costs nothing.
-    receipts: [{ label: "Reddit threads: " + name + (topic ? " · " + topic : ""), ...SEARCH, usd: hit ? 0 : value.usd, cached: hit }],
+    receipts: [{ label: "Reddit threads: " + name + (topic ? " · " + topic : ""), ...SEARCH, usd: hit ? 0 : value.usd, cached: hit, monid: true }],
   };
 }
 
@@ -165,13 +149,37 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
-type PostComment = {
+export type PostComment = {
   author?: string | null;
   link?: string | null;
   content_html?: string | null;
   depth?: number | null;
   score?: number | null;
 };
+
+const BOT = /^\/?(u\/)?(automoderator|[\w-]*[-_]bot)$/i;
+
+/** The top-level comments of a thread that are worth reading as answers. */
+export function playerAnswers(comments: PostComment[], source: string, title: string): Voice[] {
+  return comments
+    .filter((comment) => (comment.depth ?? 0) === 0 && comment.link && comment.content_html)
+    // A subreddit's bot pins its rules on top of every thread. That is not a player talking.
+    .filter((comment) => !BOT.test(comment.author ?? ""))
+    .map((comment) => ({ comment, text: htmlToText(comment.content_html!) }))
+    // A one-word reply is not an opinion anyone can weigh.
+    .filter(({ text }) => text.length >= 45 && !/^\[(deleted|removed)\]$/i.test(text))
+    .slice(0, 12)
+    .map(
+      ({ comment, text }): Voice => ({
+        text: clip(text, 420),
+        author: (comment.author ?? "u/[deleted]").replace(/^\/?u\//, "u/"),
+        score: comment.score ?? 0,
+        url: comment.link!,
+        source,
+        title,
+      }),
+    );
+}
 
 const THREAD_URL = /^https:\/\/www\.reddit\.com\/r\/[A-Za-z0-9_]{2,21}\/comments\/[a-z0-9]{1,20}\/[A-Za-z0-9_-]*\/?$/;
 
@@ -182,7 +190,7 @@ export async function threadAnswers(
 ): Promise<{ rows: Voice[]; receipts: Receipt[]; notice?: string }> {
   if (!env.MONID_API_KEY) return { rows: [], receipts: [], notice: NO_KEY };
   if (!THREAD_URL.test(url)) throw new MonidError("That is not a Reddit thread link.");
-  const { value, hit } = await cached("answers-v2-" + url.toLowerCase(), 21600, async () => {
+  const { value, hit } = await cached("answers-v4-" + url.toLowerCase(), 21600, async () => {
     const { output, usd } = await run(env, {
       ...POST,
       input: { queryParams: { url, limit: 30 } },
@@ -190,26 +198,10 @@ export async function threadAnswers(
     });
     const page = output as { post?: { title?: string; subreddit?: string }; comments?: PostComment[] } | null;
     const source = "r/" + (page?.post?.subreddit ?? url.split("/")[4]);
-    const rows = (page?.comments ?? [])
-      .filter((comment) => (comment.depth ?? 0) === 0 && comment.link && comment.content_html)
-      .map((comment) => ({ comment, text: htmlToText(comment.content_html!) }))
-      // A one-word reply is not an opinion anyone can weigh.
-      .filter(({ text }) => text.length >= 45 && !/^\[(deleted|removed)\]$/i.test(text))
-      .slice(0, 8)
-      .map(
-        ({ comment, text }): Voice => ({
-          text: clip(text, 420),
-          author: (comment.author ?? "u/[deleted]").replace(/^\/?u\//, "u/"),
-          score: comment.score ?? 0,
-          url: comment.link!,
-          source,
-          title: page?.post?.title ?? "",
-        }),
-      );
-    return { rows, usd };
+    return { rows: playerAnswers(page?.comments ?? [], source, page?.post?.title ?? ""), usd };
   });
   return {
     rows: value.rows,
-    receipts: [{ label: "Answers in the top thread", ...POST, usd: hit ? 0 : value.usd, cached: hit }],
+    receipts: [{ label: "Answers in the top thread", ...POST, usd: hit ? 0 : value.usd, cached: hit, monid: true }],
   };
 }

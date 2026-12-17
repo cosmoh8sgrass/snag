@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
-import type { Game, Money, Receipt } from "../../shared/types";
+import type { Game, Money, Receipt, Taste } from "../../shared/types";
 
 /**
  * Every game the session has seen, keyed by app id. Components the model writes carry only an
@@ -81,8 +81,13 @@ export type Haul = {
   money: Money;
   store: GameStore;
   plan: number[];
+  /** The one budget every screen and the rail share. */
+  budget: number;
+  taste: Taste | null;
   togglePlan: (appId: number) => void;
   addToPlan: (appIds: number[]) => void;
+  /** Takes one game out of the haul and puts others in its place. */
+  swap: (drop: number, add: number[]) => void;
   tool: <T>(name: string, args: Record<string, unknown>) => Promise<T & { receipts?: Receipt[] }>;
   /** Unix seconds when the sale ends, for countdowns. */
   saleEnds: number | null;

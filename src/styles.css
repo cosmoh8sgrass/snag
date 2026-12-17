@@ -887,9 +887,51 @@ input[type="range"] {
   transition: opacity 0.2s;
 }
 
-.plannerLines li.out,
-.plannerLines li.off {
+/* The pin stays at full strength on a faded row: it is how a game that does not fit gets back in. */
+.plannerLines li.out > label,
+.plannerLines li.out > .price,
+.plannerLines li.off > label,
+.plannerLines li.off > .price {
   opacity: 0.42;
+}
+
+.plannerLines li.pinned {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.pin {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 82px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.pin:hover {
+  border-color: var(--muted);
+  color: var(--text);
+}
+
+.pin[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.meter.over span {
+  background: var(--skip);
+}
+
+.plannerFoot small.over {
+  color: var(--skip);
 }
 
 .plannerLines li.bone {
@@ -898,6 +940,7 @@ input[type="range"] {
 }
 
 .plannerLines label {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1422,6 +1465,34 @@ input[type="range"] {
   text-decoration: underline;
 }
 
+.railActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.railActions .clear {
+  margin-top: 0;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 700 13px var(--mono);
+}
+
+.check:hover:not(:disabled) {
+  background: #000;
+}
+
 /* ---------- Onboarding ---------- */
 
 .onboard {
@@ -1502,6 +1573,395 @@ input[type="range"] {
   width: 100%;
 }
 
+/* ---------- What players say, summed up ---------- */
+
+.take {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.takeCol {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--tone);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.takeCol.buy {
+  --tone: var(--buy);
+}
+
+.takeCol.wait {
+  --tone: var(--wait);
+}
+
+.takeCol h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.takeCol h3 span {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone) 18%, transparent);
+  color: var(--tone);
+  font: 600 12.5px/1.6 var(--mono);
+}
+
+.takeCol ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.takeCol li a {
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.takeCol p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.take small {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.quoteSub {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ---------- Haul check ---------- */
+
+.haulCheck {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.stat.warn {
+  border-color: color-mix(in srgb, var(--skip) 45%, var(--line));
+}
+
+.stat.warn small {
+  color: var(--skip);
+}
+
+.haulLines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.haulLines li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px 9px 18px;
+}
+
+.haulLines li + li {
+  border-top: 1px solid var(--line);
+}
+
+.haulLines img {
+  flex: none;
+  width: 106px;
+  height: 40px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.haulLines .lineText {
+  flex: 1;
+}
+
+.hours {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--muted);
+  font: 12.5px var(--mono);
+}
+
+.haulLines .ghost {
+  flex: none;
+}
+
+.remove {
+  flex: none;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.remove:hover {
+  color: var(--skip);
+}
+
+.swaps h2 {
+  margin: 8px 0 12px;
+}
+
+.swapGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  gap: 12px;
+}
+
+.swap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.swap.done {
+  border-color: color-mix(in srgb, var(--buy) 50%, var(--line));
+}
+
+.swapSides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  color: var(--muted);
+}
+
+.swapSides > svg {
+  margin-top: 20px;
+}
+
+.swapOut,
+.swapIn {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  color: var(--text);
+}
+
+.swapOut > span,
+.swapIn > span {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.swapIn a {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.swapIn a + a {
+  margin-top: 6px;
+}
+
+.swap p {
+  margin: 0;
+  color: #d5dae1;
+}
+
+.swapFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+}
+
+.swapFoot span {
+  color: var(--muted);
+  font: 13px var(--mono);
+}
+
+/* ---------- A friend's wishlist ---------- */
+
+.friend {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.friend form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-width: 640px;
+}
+
+.friend label {
+  font-weight: 600;
+}
+
+.friendFound {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: #d5dae1;
+}
+
+.friendFound img {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.friend .failure {
+  margin: 0;
+}
+
+/* ---------- Taste ---------- */
+
+.tasteButton {
+  height: 34px;
+  max-width: 280px;
+  padding: 0 12px;
+  border: 1px dashed var(--accent);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 13.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tasteButton.set {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.tasteNudge {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  max-width: 1080px;
+  margin: 16px 28px 0;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+
+.tasteNudge span {
+  flex: 1;
+  min-width: 240px;
+}
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  overflow-y: auto;
+  background: rgb(5 6 8 / 0.72);
+}
+
+.tastePanel {
+  width: min(560px, 100%);
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 30px 80px rgb(0 0 0 / 0.5);
+}
+
+.tastePanel h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.tastePanel > p {
+  margin: 4px 0 16px;
+  color: var(--muted);
+}
+
+.tastePanel fieldset {
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+
+.tastePanel legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.tastePanel legend small {
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.choices button {
+  padding: 5px 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--raised);
+  font-size: 14px;
+}
+
+.choices button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 650;
+}
+
+.tasteFoot {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+}
+
 /* ---------- Narrow screens ---------- */
 
 @media (max-width: 980px) {
@@ -1545,8 +2005,45 @@ input[type="range"] {
     border-top: 4px solid var(--tone);
   }
 
-  .plannerLines img {
+  .plannerLines img,
+  .haulLines img {
     display: none;
+  }
+
+  .take {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The pin keeps its icon and its colour; the word goes, so the game's name has room. */
+  .pin {
+    min-width: 0;
+    padding: 7px 9px;
+  }
+
+  .pin span {
+    display: none;
+  }
+
+  .swapGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The name gets a row to itself; the hours, price and links sit under it. */
+  .haulLines li {
+    flex-wrap: wrap;
+    gap: 8px 10px;
+  }
+
+  .haulLines .lineText {
+    flex: 1 1 100%;
+  }
+
+  .haulLines .price {
+    margin-right: auto;
+  }
+
+  .tasteNudge {
+    margin: 14px 16px 0;
   }
 
   .field {

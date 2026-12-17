@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createParser } from "@openuidev/lang-core";
 import type { Game, PriceHistory, ScreenRequest } from "../shared/types.ts";
-import { findGames, overviewScreen, planScreen } from "../worker/planner.ts";
+import { findGames } from "../worker/names.ts";
+import { overviewScreen, planScreen } from "../worker/planner.ts";
 
 const spec = JSON.parse(readFileSync(new URL("../src/generated/spec.json", import.meta.url), "utf8"));
 
@@ -99,7 +100,7 @@ const record = (over: Partial<PriceHistory>): PriceHistory => ({
   ...over,
 });
 const call = (history: PriceHistory[]) =>
-  planScreen(ask("Is Hades II worth it?"), WISHLIST, history).match(/Verdict\(1, "(\w+)"/)?.[1];
+  planScreen(ask("Is Hades II worth it?"), WISHLIST, { records: history }).match(/Verdict\(1, "(\w+)"/)?.[1];
 
 test("the verdict follows the price record", () => {
   assert.equal(call([record({})]), "buy", "at the record low");
@@ -114,4 +115,95 @@ test("the verdict follows the price record", () => {
 test("a game players dislike is a skip, whatever the discount", () => {
   const disliked = [game(1, "Hades II", { reviewPct: 41, reviewLabel: "Mostly Negative", discount: 90 })];
   assert.match(planScreen(ask("Is Hades II worth it?"), disliked), /Verdict\(1, "skip"/);
+});
+
+const valid = (program: string) => {
+  const result = createParser(spec.schema, spec.root).parse(program);
+  assert.ok(result.root, "no root component");
+  assert.deepEqual(result.meta.errors, []);
+  assert.deepEqual(result.meta.unresolved, []);
+  assert.deepEqual(result.meta.orphaned, []);
+};
+
+test("a game that is not on the wishlist still gets a verdict", () => {
+  const program = planScreen(ask("Is Elden Ring worth it?"), WISHLIST, { others: [game(99, "Elden Ring")] });
+  valid(program);
+  assert.match(program, /Verdict\(99, "buy"/);
+  assert.match(program, /PriceCheck\(99\)/);
+});
+
+test("a wishlist game can be compared with one that is not on it", () => {
+  const program = planScreen(ask("Compare Hades vs Elden Ring"), WISHLIST, { others: [game(99, "Elden Ring")] });
+  valid(program);
+  assert.match(program, /Compare\(\[2, 99\]\)/);
+});
+
+const SHELF = [
+  game(1, "Roguelike One"),
+  game(2, "Roguelike Two"),
+  game(3, "Puzzle Box", { tags: ["Puzzle", "Indie"], reviewPct: 93, reviewCount: 40_000, discount: 70 }),
+  game(4, "Farm Days", { tags: ["Farming Sim", "Casual"], reviewPct: 90, reviewCount: 9000, discount: 30 }),
+];
+const picks = (program: string) => [...program.matchAll(/= Pick\((\d+),/g)].map((m) => Number(m[1]));
+
+test("a taste moves the games that suit it to the front of the plan", () => {
+  const plain = planScreen(ask("What should I buy with 500?"), SHELF);
+  const suited = planScreen({ ...ask("What should I buy with 500?"), taste: { tags: ["Puzzle"], play: "any", length: "any", deck: false } }, SHELF);
+  assert.notEqual(picks(plain)[0], 3);
+  assert.equal(picks(suited)[0], 3);
+  assert.match(suited, /p0 = Pick\(3, "Puzzle\. [^"]*In your taste\."/);
+});
+
+test("a game that cannot run on the shopper's Steam Deck is a skip", () => {
+  const request = { ...ask("Is Hades II worth it?"), taste: { tags: [], play: "any" as const, length: "any" as const, deck: true } };
+  const unsupported = [game(1, "Hades II", { deck: "unsupported" })];
+  assert.match(planScreen(request, unsupported), /Verdict\(1, "skip", "It will not run on your Steam Deck"/);
+  assert.match(planScreen(ask("Is Hades II worth it?"), unsupported), /Verdict\(1, "buy"/);
+});
+
+test("with a taste, the home screen opens on the games that suit it", () => {
+  const taste = { tags: ["Action Roguelike"], play: "any" as const, length: "any" as const, deck: false };
+  const program = overviewScreen(SHELF, taste);
+  valid(program);
+  assert.match(program, /foryou = Shelf\("Picked for your taste", \[t0, t1\]\)/);
+  assert.ok(!overviewScreen(SHELF).includes("Picked for your taste"));
+});
+
+test("a haul check lists the haul and swaps a doubled-up game for a new kind", () => {
+  const haul = [SHELF[0], SHELF[1], SHELF[3]];
+  const program = planScreen({ ...ask("Check my haul", 100), plan: [1, 2, 4] }, SHELF, { haul });
+  valid(program);
+  assert.match(program, /HaulCheck\(\[h0, h1, h2\], \[s0\]\)/);
+  assert.match(program, /h2 = HaulItem\(4, /);
+  // Game 3 is the only wishlist game of a kind the haul does not hold yet.
+  assert.match(program, /s0 = Swap\((1|2), \[3\], /);
+  assert.match(program, /doubles up on Action Roguelike/);
+});
+
+test("a haul over budget is told what to let go, with nothing added", () => {
+  const haul = [SHELF[0], SHELF[1], SHELF[3]];
+  const program = planScreen({ ...ask("Check my haul", 15), plan: [1, 2, 4] }, SHELF, { haul });
+  valid(program);
+  assert.match(program, /"Your haul is over budget"/);
+  assert.match(program, /s0 = Swap\(\d+, \[\], /);
+});
+
+test("an empty haul still gets a valid screen", () => {
+  const program = planScreen(ask("Check my haul"), SHELF, { haul: [] });
+  valid(program);
+  assert.match(program, /HaulCheck\(\[\], \[\]\)/);
+});
+
+test("a gift question opens the friend picker on the right chip", () => {
+  const gift = planScreen(ask("Pick a gift for a friend under 20"), SHELF);
+  valid(gift);
+  assert.match(gift, /^\$friend = ""$/m);
+  assert.match(gift, /^\$cap = 20$/m);
+  assert.match(gift, /^\$show = "Everything"$/m);
+  assert.match(gift, /FriendPicker\("Their Steam profile link or name", \$friend, theirs\.friend, theirs\.problem\)/);
+
+  const both = planScreen(ask("What co-op games do we both want? steamcommunity.com/id/somebody"), SHELF);
+  valid(both);
+  assert.match(both, /^\$friend = "steamcommunity\.com\/id\/somebody"$/m);
+  assert.match(both, /^\$show = "Co-op for two"$/m);
 });

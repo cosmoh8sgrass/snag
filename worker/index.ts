@@ -1,11 +1,12 @@
 import { createParser, type LibraryJSONSchema } from "@openuidev/lang-core";
-import type { Health, ScreenRequest } from "../shared/types.ts";
+import type { Game, Health, ScreenRequest, Taste } from "../shared/types.ts";
 import spec from "../src/generated/spec.json";
 import type { Env } from "./env.ts";
 import { LlmError, streamText } from "./llm.ts";
 import { MonidError } from "./monid.ts";
 import { priceHistory } from "./cheapshark.ts";
-import { findGames, overviewScreen, planScreen } from "./planner.ts";
+import { findGames, lookUp } from "./names.ts";
+import { overviewScreen, planScreen } from "./planner.ts";
 import { buildMessages } from "./prompt.ts";
 import { getGames, SteamError } from "./steam.ts";
 import { loadWishlist, openSession, runTool, ToolError, type Shopper } from "./tools.ts";
@@ -30,6 +31,22 @@ function shopperFrom(value: unknown, request: Request): Shopper {
   const steamId = typeof input.steamId === "string" ? input.steamId : "";
   if (!sample && !/^\d{17}$/.test(steamId)) throw new ToolError("Open a wishlist first.");
   return { steamId, sample, cc: region(input.cc, request) };
+}
+
+/** The taste the app sent, kept only in the shapes the planner and the prompt expect. */
+function tasteFrom(value: unknown): Taste | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const input = value as Record<string, unknown>;
+  const tags = (Array.isArray(input.tags) ? input.tags : [])
+    .filter((tag): tag is string => typeof tag === "string" && /^[\w &'+.-]{2,30}$/.test(tag))
+    .slice(0, 8);
+  const taste: Taste = {
+    tags,
+    play: input.play === "solo" || input.play === "co-op" ? input.play : "any",
+    length: input.length === "short" || input.length === "long" ? input.length : "any",
+    deck: input.deck === true,
+  };
+  return tags.length || taste.play !== "any" || taste.length !== "any" || taste.deck ? taste : undefined;
 }
 
 /**
@@ -76,10 +93,18 @@ const SCREEN_TTL = 3 * 3600;
  * reused. A program holds no prices (components look them up live), so it does not go stale.
  */
 async function screenKey(env: Env, input: ScreenRequest): Promise<Request> {
-  const parts = [env.LLM_MODEL, input.sample ? "sample" : input.steamId, input.cc, input.budget, input.plan.join("."), input.question.toLowerCase()];
+  const parts = [
+    env.LLM_MODEL,
+    input.sample ? "sample" : input.steamId,
+    input.cc,
+    input.budget,
+    input.plan.join("."),
+    JSON.stringify(input.taste ?? null),
+    input.question.toLowerCase(),
+  ];
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(parts.join("|")));
   const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  return new Request("https://cache.haul.internal/screen-v1/" + hex);
+  return new Request("https://cache.haul.internal/screen-v2/" + hex);
 }
 
 /** Keeps a finished answer only if it is a whole, valid program: a cut-off one must not be replayed. */
@@ -89,6 +114,15 @@ async function keepScreen(key: Request, stream: ReadableStream<Uint8Array>): Pro
   const result = createParser(spec.schema as unknown as LibraryJSONSchema, spec.root).parse(program);
   if (!result.root || result.meta.incomplete || result.meta.errors.length || result.meta.unresolved.length) return;
   await caches.default.put(key, new Response(program, { headers: { "Cache-Control": "max-age=" + SCREEN_TTL } }));
+}
+
+/** The haul as games. It can hold finds from sale search, which the wishlist fetch does not bring back. */
+async function haulGames(plan: number[], games: Game[], cc: string): Promise<Game[]> {
+  const known = new Map(games.map((game) => [game.appId, game]));
+  const missing = plan.filter((id) => !known.has(id));
+  const fetched = missing.length ? await getGames(missing, cc).catch(() => [] as Game[]) : [];
+  for (const game of fetched) known.set(game.appId, game);
+  return plan.map((id) => known.get(id)).filter((game): game is Game => !!game);
 }
 
 async function screen(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -104,6 +138,7 @@ async function screen(request: Request, env: Env, ctx: ExecutionContext): Promis
     cc: shopper.cc,
     budget: Number.isFinite(body.budget) && body.budget > 0 ? Math.min(body.budget, 10_000_000) : 0,
     plan: Array.isArray(body.plan) ? body.plan.filter((id) => Number.isInteger(id)).slice(0, 60) : [],
+    taste: tasteFrom(body.taste),
     current:
       body.current && typeof body.current.program === "string"
         ? {
@@ -114,24 +149,29 @@ async function screen(request: Request, env: Env, ctx: ExecutionContext): Promis
         : undefined,
   };
 
-  // The home screen is the same for everyone with this wishlist, so it never needs a model.
-  if (!question) return new Response(trickle(overviewScreen(games)), { headers: streamHeaders("planner") });
+  // The home screen is laid out from the wishlist and the shopper's taste alone, so it never needs a model.
+  if (!question) return new Response(trickle(overviewScreen(games, input.taste)), { headers: streamHeaders("planner") });
 
   // A follow-up depends on the screen it came from, so only fresh questions are reused.
   const key = env.LLM_API_KEY && !input.current ? await screenKey(env, input) : null;
   const kept = key ? await (await caches.default.match(key))?.text() : undefined;
   if (kept) return new Response(trickle(kept), { headers: streamHeaders("model") });
 
+  const [others, haul] = await Promise.all([
+    lookUp(question, games, shopper.cc).catch(() => [] as Game[]),
+    haulGames(input.plan, games, shopper.cc),
+  ]);
   // A call on a named game should rest on its price record, not only on today's discount.
   const records = (
     await Promise.all(
-      findGames(question, games)
+      [...findGames(question, games), ...others]
         .slice(0, 2)
         .map((game) => priceHistory(game.appId).catch(() => null)),
     )
   ).filter((r) => !!r);
+  const context = { records, others, haul };
   const planned = (notice: string) =>
-    new Response(trickle(planScreen(input, games, records)), { headers: streamHeaders("planner", notice) });
+    new Response(trickle(planScreen(input, games, context)), { headers: streamHeaders("planner", notice) });
 
   if (!env.LLM_API_KEY) return planned("No model key is configured, so the built-in planner answered.");
   if (!(await allow(request, "screen", 40, 3600)))
@@ -142,7 +182,7 @@ async function screen(request: Request, env: Env, ctx: ExecutionContext): Promis
   try {
     const stream = await streamText(
       env,
-      buildMessages(input, games, total, sample, ends, records),
+      buildMessages(input, games, total, sample, ends, context),
       AbortSignal.any([request.signal, AbortSignal.timeout(90_000)]),
     );
     if (!key) return new Response(stream, { headers: streamHeaders("model") });
@@ -185,7 +225,8 @@ async function api(request: Request, env: Env, ctx: ExecutionContext, url: URL):
   if (tool) {
     const body = (await request.json().catch(() => null)) as { args?: unknown; shopper?: unknown } | null;
     const args = body?.args && typeof body.args === "object" ? (body.args as Record<string, unknown>) : {};
-    if ((tool === "player_voices" || tool === "thread_answers") && !(await allow(request, "voices", 40, 3600)))
+    // One verdict makes three of these calls: the search, the thread and its summary.
+    if (["player_voices", "thread_answers", "thread_take"].includes(tool) && !(await allow(request, "voices", 60, 3600)))
       return fail("You have looked up a lot of player comments this hour. Try again later.", 429);
     return json(await runTool(env, tool, args, shopperFrom(body?.shopper, request)));
   }

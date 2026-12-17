@@ -62,7 +62,33 @@ export type Voice = {
 };
 
 /** A Reddit thread about a game. `text` is the opening post, which may be empty. */
-export type Thread = Voice & { replies: number };
+export type Thread = Voice & {
+  replies: number;
+  /** The game and the angle the search was for, so the answers can be summed up for that question. */
+  game: string;
+  topic: string;
+};
+
+/** One thing the answers in a thread agree on, with the comment it was drawn from. */
+export type Point = { text: string; url: string; author: string };
+
+/** The answers in a thread, sorted into reasons to buy and reasons to hold off. */
+export type Take = { buy: Point[]; wait: Point[] };
+
+/** What the shopper told us they like. Every field is optional in spirit: "any" and [] mean no preference. */
+export type Taste = {
+  /** Steam tags they enjoy, such as "Roguelike". */
+  tags: string[];
+  play: "solo" | "co-op" | "any";
+  length: "short" | "long" | "any";
+  /** True when they play on a Steam Deck. */
+  deck: boolean;
+};
+
+/** A friend's wishlist row: a game plus which chips of the gift screen it belongs under. */
+export type GiftRow = Game & { shelf: string[] };
+
+export type Friend = { name: string; avatar: string; total: number; onSale: number };
 
 /** What one paid data call cost. Shown to the user on every screen. */
 export type Receipt = {
@@ -71,6 +97,8 @@ export type Receipt = {
   endpoint: string;
   usd: number;
   cached: boolean;
+  /** True when the call was made and paid for through Monid. */
+  monid: boolean;
 };
 
 export type ToolResult<T> = T & { receipts?: Receipt[] };
@@ -94,6 +122,7 @@ export type ScreenRequest = {
   cc: string;
   budget: number;
   plan: number[];
+  taste?: Taste;
   /** The screen the user is looking at, so follow-ups can build on it. */
   current?: { question: string; program: string; state: Record<string, unknown> };
 };

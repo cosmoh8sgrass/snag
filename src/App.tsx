@@ -1,6 +1,7 @@
 import { Renderer, type ActionEvent } from "@openuidev/react-lang";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { Health, Receipt, Session } from "../shared/types";
+import { isBroad } from "../shared/haul";
+import type { Health, Receipt, Session, Taste } from "../shared/types";
 import { callTool, getGames, getHealth, openSession, streamScreen } from "./lib/api";
 import { formatMoney, timeLeft } from "./lib/format";
 import { GameStore, HaulContext, type Haul } from "./library/context";
@@ -38,6 +39,7 @@ const REGIONS: [string, string][] = [
 /** Tools that cost nothing still get a receipt line, so the shopper sees where every number came from. */
 const FREE_SOURCES: Record<string, { label: string; provider: string }> = {
   find_deals: { label: "Sale search", provider: "Steam" },
+  friend_wishlist: { label: "Friend's wishlist", provider: "Steam" },
   price_history: { label: "Lowest recorded price", provider: "CheapShark" },
 };
 
@@ -48,7 +50,39 @@ const BASE_RECEIPT: Receipt = {
   endpoint: "wishlist",
   usd: 0,
   cached: false,
+  monid: false,
 };
+
+// Real Steam tags, offered when the wishlist itself does not suggest enough of them.
+const COMMON_TASTES = [
+  "Roguelike", "RPG", "Strategy", "Puzzle", "Open World", "Platformer", "Simulation", "Horror",
+  "Metroidvania", "Souls-like", "Survival", "Deckbuilding", "City Builder",
+];
+const MAX_TASTE_TAGS = 5;
+
+/** Kinds of game to offer on the taste panel: what this wishlist is made of first, then common ones. */
+function tasteOptions(session: Session, chosen: string[]): string[] {
+  const counts = new Map<string, number>();
+  for (const game of session.games)
+    for (const tag of game.tags) if (!isBroad(tag)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  const common = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([tag]) => tag);
+  const all = [...new Set([...chosen, ...common.slice(0, 12), ...COMMON_TASTES])];
+  // "Roguelike" already covers "Action Roguelike" and "Roguelite", so the narrower chip is left out.
+  const covered = (tag: string) =>
+    !chosen.includes(tag) &&
+    all.some((other) => other !== tag && tag.toLowerCase().replace("roguelite", "roguelike").includes(other.toLowerCase()));
+  return all.filter((tag) => !covered(tag)).slice(0, 16);
+}
+
+const tasteSummary = (taste: Taste) =>
+  [
+    ...taste.tags.slice(0, 2),
+    taste.tags.length > 2 ? "+" + (taste.tags.length - 2) : "",
+    taste.tags.length ? "" : taste.play === "any" ? "" : taste.play === "solo" ? "Solo" : "Co-op",
+    taste.deck ? "Deck" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
 
@@ -95,6 +129,11 @@ export function App() {
   const [screens, setScreens] = useState<Screen[]>([]);
   const [activeId, setActiveId] = useState(0);
   const [showSource, setShowSource] = useState(false);
+  const [taste, setTaste] = useState<Taste | null>(() => saved<Taste | null>("taste", null));
+  const [tasteOpen, setTasteOpen] = useState(false);
+  const [tasteAsked, setTasteAsked] = useState(() => saved("tasteAsked", false));
+  const tasteRef = useRef(taste);
+  tasteRef.current = taste;
   const nextId = useRef(1);
   const stream = useRef<AbortController | null>(null);
   const sessionRef = useRef<Session | null>(null);
@@ -129,13 +168,14 @@ export function App() {
   }, []);
 
   const ask = useCallback(
-    async (question: string, from?: Screen) => {
+    // `replace` rewrites an open screen in place, which is how the home screen follows a new taste.
+    async (question: string, from?: Screen, replace?: number) => {
       const current = sessionRef.current;
       if (!current) return;
       stream.current?.abort();
       const controller = new AbortController();
       stream.current = controller;
-      const id = nextId.current++;
+      const id = replace ?? nextId.current++;
       let written = "";
       const screen: Screen = {
         id,
@@ -148,8 +188,11 @@ export function App() {
         receipts: [],
         state: {},
       };
-      setScreens((list) => [...list.map((s) => (s.streaming ? { ...s, streaming: false } : s)), screen]);
-      setActiveId(id);
+      setScreens((list) => {
+        const settled = list.map((s) => (s.streaming ? { ...s, streaming: false } : s));
+        return replace === undefined ? [...settled, screen] : settled.map((s) => (s.id === replace ? screen : s));
+      });
+      if (replace === undefined) setActiveId(id);
       try {
         const meta = await streamScreen(
           {
@@ -159,6 +202,7 @@ export function App() {
             cc: current.cc,
             budget: budgetRef.current,
             plan: planRef.current,
+            taste: tasteRef.current ?? undefined,
             current:
               from && from.program && from.question
                 ? { question: from.question, program: from.program, state: from.state }
@@ -242,11 +286,15 @@ export function App() {
       const result = await callTool<T>(name, args, shopper);
       const free = FREE_SOURCES[name];
       const lines: Receipt[] =
-        result.receipts ?? (free ? [{ ...free, endpoint: name, usd: 0, cached: false }] : []);
+        result.receipts ?? (free ? [{ ...free, endpoint: name, usd: 0, cached: false, monid: false }] : []);
       if (target !== undefined && lines.length)
         patch(target, (s) => ({
-          // The same lookup re-run by a filter is one line on the receipt, not twenty.
-          receipts: [...s.receipts.filter((r) => !lines.some((l) => l.label === r.label)), ...lines],
+          // The same lookup re-run by a filter is one line on the receipt, not twenty. If the screen
+          // paid for it once, a later cached repeat does not turn that line into "cached".
+          receipts: [
+            ...s.receipts.filter((r) => !lines.some((l) => l.label === r.label)),
+            ...lines.map((l) => s.receipts.find((r) => r.label === l.label && r.usd > 0 && l.usd === 0) ?? l),
+          ],
         }));
       if (result.notice && target !== undefined) patch(target, { notice: result.notice });
       return result;
@@ -258,6 +306,7 @@ export function App() {
     () => ({
       wishlist: (args: Record<string, unknown>) => tool("wishlist", args),
       find_deals: (args: Record<string, unknown>) => tool("find_deals", args),
+      friend_wishlist: (args: Record<string, unknown>) => tool("friend_wishlist", args),
       player_voices: (args: Record<string, unknown>) => tool("player_voices", args),
     }),
     [tool],
@@ -270,15 +319,35 @@ export function App() {
             money: session.money,
             store,
             plan,
+            budget,
+            taste,
             togglePlan: (appId) =>
               setPlan((list) => (list.includes(appId) ? list.filter((id) => id !== appId) : [...list, appId])),
             addToPlan: (ids) => setPlan((list) => [...list, ...ids.filter((id) => !list.includes(id))]),
+            swap: (drop, add) =>
+              setPlan((list) => {
+                const fresh = add.filter((id) => !list.includes(id));
+                return list.includes(drop) ? list.flatMap((id) => (id === drop ? fresh : [id])) : [...list, ...fresh];
+              }),
             tool,
             saleEnds: session.saleEnds,
           }
         : null,
-    [plan, session, store, tool],
+    [budget, plan, session, store, taste, tool],
   );
+
+  const saveTaste = (next: Taste | null) => {
+    const changed = JSON.stringify(next) !== JSON.stringify(taste);
+    setTaste(next);
+    tasteRef.current = next;
+    save("taste", next);
+    save("tasteAsked", true);
+    setTasteAsked(true);
+    setTasteOpen(false);
+    // The home screen leads with picks for this taste, so it is laid out again where it stands.
+    const home = screens.find((s) => s.question === "");
+    if (changed && home) void ask("", undefined, home.id);
+  };
 
   const onAction = useCallback(
     (event: ActionEvent) => {
@@ -328,6 +397,9 @@ export function App() {
             </span>
           )}
           <span className="spacer" />
+          <button type="button" className={"tasteButton" + (taste ? " set" : "")} onClick={() => setTasteOpen(true)}>
+            {taste ? "Your taste: " + tasteSummary(taste) : "Set your taste"}
+          </button>
           <label className="region">
             <span className="visuallyHidden">Store region</span>
             <select value={session.cc} disabled={opening} onChange={(e) => open(saved<string | null>("profile", null), e.target.value)}>
@@ -364,6 +436,28 @@ export function App() {
               </button>
             ))}
           </nav>
+
+          {screen && screen.question === "" && !taste && !tasteAsked && (
+            <div className="tasteNudge">
+              <span>
+                <b>Make it yours.</b> Tell Haul what you like to play and every answer is ranked for you. It takes 20
+                seconds.
+              </span>
+              <button type="button" className="primary" onClick={() => setTasteOpen(true)}>
+                Set my taste
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => {
+                  save("tasteAsked", true);
+                  setTasteAsked(true);
+                }}
+              >
+                Not now
+              </button>
+            </div>
+          )}
 
           {screen && (
             <section className={"canvas" + (showSource ? " withSource" : "")} key={screen.id}>
@@ -485,9 +579,14 @@ export function App() {
               </div>
             </dl>
             {planGames.length > 0 && (
-              <button type="button" className="clear" onClick={() => setPlan([])}>
-                Clear haul
-              </button>
+              <div className="railActions">
+                <button type="button" className="check" disabled={!!screen?.streaming} onClick={() => ask("Check my haul")}>
+                  Check my haul <Icon name="arrow" size={13} />
+                </button>
+                <button type="button" className="clear" onClick={() => setPlan([])}>
+                  Clear haul
+                </button>
+              </div>
             )}
 
             <h2 className="second">Data receipt</h2>
@@ -498,11 +597,7 @@ export function App() {
                   <li key={r.label}>
                     <span>
                       {r.label}
-                      <small>
-                        {r.provider === "Steam" || r.provider === "CheapShark"
-                          ? r.provider
-                          : "Monid · " + r.provider + " " + r.endpoint}
-                      </small>
+                      <small>{r.monid ? "Monid · " + r.provider + " " + r.endpoint : r.provider}</small>
                     </span>
                     <span>{r.usd > 0 ? usd(r.usd) : r.cached ? "cached" : "free"}</span>
                   </li>
@@ -517,6 +612,14 @@ export function App() {
             </dl>
           </div>
         </aside>
+        {tasteOpen && (
+          <TastePanel
+            taste={taste}
+            options={tasteOptions(session, taste?.tags ?? [])}
+            onSave={saveTaste}
+            onClose={() => setTasteOpen(false)}
+          />
+        )}
       </div>
     </HaulContext.Provider>
   );
@@ -527,10 +630,106 @@ function starterQuestions(session: Session, budget: number): string[] {
   const [first, second] = [...onSale].sort((a, b) => b.reviewCount - a.reviewCount);
   return [
     "What should I buy with " + formatMoney(budget, session.money) + "?",
-    first ? "Is " + first.name + " worth it, or should I wait?" : "",
+    first ? "Is " + first.name + " worth it?" : "",
     first && second ? "Compare " + first.name + " vs " + second.name : "",
     "Find co-op games under " + formatMoney(Math.max(Math.round(budget / 4), 1), session.money),
+    "Pick a gift for a friend",
   ].filter(Boolean);
+}
+
+function Choice<T extends string>(props: { legend: string; options: [T, string][]; value: T; onPick: (value: T) => void }) {
+  return (
+    <fieldset>
+      <legend>{props.legend}</legend>
+      <div className="choices">
+        {props.options.map(([value, label]) => (
+          <button type="button" key={value} aria-pressed={props.value === value} onClick={() => props.onPick(value)}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function TastePanel(props: {
+  taste: Taste | null;
+  options: string[];
+  onSave: (taste: Taste | null) => void;
+  onClose: () => void;
+}) {
+  const [tags, setTags] = useState<string[]>(props.taste?.tags ?? []);
+  const [play, setPlay] = useState<Taste["play"]>(props.taste?.play ?? "any");
+  const [length, setLength] = useState<Taste["length"]>(props.taste?.length ?? "any");
+  const [deck, setDeck] = useState(props.taste?.deck ?? false);
+  const { onClose } = props;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const empty = !tags.length && play === "any" && length === "any" && !deck;
+  return (
+    <div className="scrim" onClick={props.onClose}>
+      <div
+        className="tastePanel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="taste-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <h2 id="taste-title">What do you like to play?</h2>
+        <p>Every answer is ranked with this. It is kept in this browser, nowhere else.</p>
+        <fieldset>
+          <legend>
+            Kinds of games <small>up to {MAX_TASTE_TAGS}</small>
+          </legend>
+          <div className="choices">
+            {props.options.map((tag) => {
+              const on = tags.includes(tag);
+              return (
+                <button
+                  type="button"
+                  key={tag}
+                  aria-pressed={on}
+                  disabled={!on && tags.length >= MAX_TASTE_TAGS}
+                  onClick={() => setTags((list) => (on ? list.filter((other) => other !== tag) : [...list, tag]))}
+                >
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+        <Choice
+          legend="Who you play with"
+          options={[["solo", "Alone"], ["co-op", "With others"], ["any", "Either"]]}
+          value={play}
+          onPick={setPlay}
+        />
+        <Choice
+          legend="How long a game should be"
+          options={[["short", "Short"], ["long", "Long"], ["any", "Either"]]}
+          value={length}
+          onPick={setLength}
+        />
+        <Choice
+          legend="Where you play"
+          options={[["pc", "PC"], ["deck", "Steam Deck"]]}
+          value={deck ? "deck" : "pc"}
+          onPick={(value) => setDeck(value === "deck")}
+        />
+        <div className="tasteFoot">
+          <button type="button" className="ghost" onClick={() => props.onSave(null)}>
+            Clear my taste
+          </button>
+          <button type="button" className="primary" onClick={() => props.onSave(empty ? null : { tags, play, length, deck })}>
+            Save
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function AskBar(props: { busy: boolean; starters: string[]; onAsk: (q: string) => void; onStop: () => void }) {
@@ -559,8 +758,8 @@ function AskBar(props: { busy: boolean; starters: string[]; onAsk: (q: string) =
         <input
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder="Ask about your wishlist or the sale"
-          aria-label="Ask about your wishlist or the sale"
+          placeholder="Ask about any game, your wishlist or the sale"
+          aria-label="Ask about any game, your wishlist or the sale"
           maxLength={400}
         />
         {props.busy ? (

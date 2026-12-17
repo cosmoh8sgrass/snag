@@ -12,7 +12,9 @@ import {
 } from "@openuidev/react-lang";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { z } from "zod/v4";
-import type { Game, PriceHistory, Thread, Voice } from "../../shared/types";
+import { fit } from "../../shared/fit";
+import { kindOf, overlaps } from "../../shared/haul";
+import type { Friend, Game, PriceHistory, Take, Thread, Voice } from "../../shared/types";
 import { compactCount, formatMoney, formatValue, shortDate } from "../lib/format";
 import { useGame, useHaul } from "./context";
 import { CardSkeleton, GameCard, Icon, PlanButton, PriceTag, ReviewChip } from "./parts";
@@ -176,36 +178,45 @@ const DealGrid = defineComponent({
 const BudgetPlanner = defineComponent({
   name: "BudgetPlanner",
   description:
-    "The answer to any \"what should I buy with X\" question. Pass a $budget variable and Pick items in the order you would buy them, best first. The shopper drags the budget and the plan refits instantly, so list more picks than the budget covers (8 to 12).",
+    "The answer to any \"what should I buy with X\" question. Pass a $budget variable and Pick items in the order you would buy them, best first. The shopper drags the budget and pins the games they must have, and the plan refits around the pins for the best value, so list more picks than the budget covers (8 to 12).",
   props: z.object({ budget: reactive(z.number()), picks: z.array(Pick.ref) }),
   component: function BudgetPlanner({ props }) {
     const { money, store, addToPlan, plan } = useHaul();
     useSyncExternalStore(store.subscribe, store.snapshot);
     const budget = useStateField("budget", props.budget);
     const [skipped, setSkipped] = useState<number[]>([]);
-    const picks = (props.picks ?? []).filter((pick) => pick?.props && Number.isInteger(pick.props.appId));
+    const [pinned, setPinned] = useState<number[]>([]);
+    const picks = (props.picks ?? [])
+      .filter((pick) => pick?.props && Number.isInteger(pick.props.appId))
+      .filter((pick, i, list) => list.findIndex((other) => other.props.appId === pick.props.appId) === i);
     useEffect(() => {
       for (const pick of picks) store.want(pick.props.appId);
     });
 
     const limit = Math.max(Number(budget.value) || 0, 0);
-    let spent = 0;
-    let saved = 0;
-    const lines = picks.map((pick) => {
-      const game = store.get(pick.props.appId);
-      const off = skipped.includes(pick.props.appId);
-      // Greedy in the model's order: a cheaper pick further down still gets in when a dearer one does not fit.
-      const fits = !!game && game.priced && !off && spent + game.price <= limit;
-      if (fits && game) {
-        spent += game.price;
-        saved += game.saving;
-      }
-      return { pick, game, off, fits };
-    });
-    const chosen = lines.filter((line) => line.fits).map((line) => line.pick.props.appId);
+    const rows = picks.map((pick) => ({
+      pick,
+      game: store.get(pick.props.appId),
+      off: skipped.includes(pick.props.appId),
+      pin: pinned.includes(pick.props.appId),
+    }));
+    const bought = fit(
+      rows
+        .filter((row) => row.game?.priced)
+        .map((row) => ({ id: row.pick.props.appId, price: row.game!.price, pinned: row.pin, skipped: row.off })),
+      limit,
+    );
+    const lines = rows.map((row) => ({ ...row, fits: bought.has(row.pick.props.appId) }));
+    const taken = lines.filter((line) => line.fits && line.game).map((line) => line.game!);
+    const spent = taken.reduce((sum, game) => sum + game.price, 0);
+    const saved = taken.reduce((sum, game) => sum + game.saving, 0);
+    const chosen = taken.map((game) => game.appId);
     const everything = lines.reduce((sum, line) => sum + (line.game?.priced ? line.game.price : 0), 0);
     const ceiling = Math.max(Math.ceil(Math.max(everything, limit) / 100) * 100, 100);
     const allAdded = chosen.length > 0 && chosen.every((id) => plan.includes(id));
+    // Only pins can push the plan past the budget: a pin means "I am buying this either way".
+    const over = spent > limit;
+    const without = (id: number) => (list: number[]) => list.filter((other) => other !== id);
 
     return (
       <section className="planner">
@@ -222,32 +233,51 @@ const BudgetPlanner = defineComponent({
             onChange={(event) => budget.setValue(Number(event.target.value))}
           />
         </div>
-        <div className="meter" role="img" aria-label={formatMoney(spent, money) + " of " + formatMoney(limit, money) + " used"}>
-          <span style={{ width: (limit > 0 ? Math.min(spent / limit, 1) * 100 : 0) + "%" }} />
+        <div
+          className={"meter" + (over ? " over" : "")}
+          role="img"
+          aria-label={formatMoney(spent, money) + " of " + formatMoney(limit, money) + " used"}
+        >
+          <span style={{ width: (limit > 0 ? Math.min(spent / limit, 1) * 100 : over ? 100 : 0) + "%" }} />
         </div>
         <ul className="plannerLines">
-          {lines.map(({ pick, game, off, fits }) =>
+          {lines.map(({ pick, game, off, pin, fits }) =>
             game ? (
-              <li key={pick.props.appId} className={fits ? "in" : off ? "off" : "out"}>
+              <li key={pick.props.appId} className={(fits ? "in" : off ? "off" : "out") + (pin ? " pinned" : "")}>
                 <label>
                   <input
                     type="checkbox"
                     // A ticked box on a game the budget cannot reach would read as "you are buying this".
                     checked={fits}
                     disabled={!fits && !off}
-                    onChange={() =>
-                      setSkipped((list) =>
-                        off ? list.filter((id) => id !== game.appId) : [...list, game.appId],
-                      )
-                    }
+                    onChange={() => {
+                      setPinned(without(game.appId));
+                      setSkipped((list) => (off ? without(game.appId)(list) : [...list, game.appId]));
+                    }}
                   />
                   {game.capsule && <img src={game.capsule} alt="" loading="lazy" />}
                   <span className="lineText">
                     <b>{game.name}</b>
-                    <small>{fits || off ? pick.props.reason : "Does not fit this budget."}</small>
+                    <small>{fits || off ? pick.props.reason : "Does not fit this budget. Pin it to buy it anyway."}</small>
                   </span>
                 </label>
                 <PriceTag game={game} />
+                {game.priced && (
+                  <button
+                    type="button"
+                    className="pin"
+                    aria-pressed={pin}
+                    title={pin ? "Unpin " + game.name : "Always buy " + game.name + ", and fit the rest around it"}
+                    aria-label={(pin ? "Unpin " : "Pin ") + game.name}
+                    onClick={() => {
+                      setSkipped(without(game.appId));
+                      setPinned((list) => (pin ? without(game.appId)(list) : [...list, game.appId]));
+                    }}
+                  >
+                    <Icon name="pin" size={14} />
+                    <span>{pin ? "Pinned" : "Pin"}</span>
+                  </button>
+                )}
               </li>
             ) : store.unknown(pick.props.appId) ? null : (
               <li key={pick.props.appId} className="out bone" />
@@ -259,8 +289,9 @@ const BudgetPlanner = defineComponent({
             <span>
               {chosen.length} games · <b>{formatMoney(spent, money)}</b>
             </span>
-            <small>
-              {formatMoney(saved, money)} saved · {formatMoney(limit - spent, money)} left
+            <small className={over ? "over" : ""}>
+              {formatMoney(saved, money)} saved ·{" "}
+              {over ? formatMoney(spent - limit, money) + " over budget" : formatMoney(limit - spent, money) + " left"}
             </small>
           </div>
           <button type="button" className="primary" disabled={!chosen.length || allAdded} onClick={() => addToPlan(chosen)}>
@@ -466,10 +497,35 @@ const PriceCheck = defineComponent({
 const isThread = (row: unknown): row is Thread =>
   !!row && typeof row === "object" && typeof (row as Thread).title === "string" && typeof (row as Thread).url === "string";
 
+
+function TakeColumn({ side, points }: { side: "buy" | "wait"; points: Take["buy"] }) {
+  return (
+    <div className={"takeCol " + side}>
+      <h3>
+        {side === "buy" ? "Reasons to buy" : "Reasons to wait"} <span>{points.length}</span>
+      </h3>
+      {points.length ? (
+        <ul>
+          {points.map((point, i) => (
+            <li key={i + point.url}>
+              {point.text}{" "}
+              <a href={point.url} target="_blank" rel="noreferrer" title="Open the comment this comes from">
+                {point.author} <Icon name="out" size={11} />
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>{side === "buy" ? "Nobody in this thread made the case for buying." : "Nobody in this thread said to hold off."}</p>
+      )}
+    </div>
+  );
+}
+
 const Quotes = defineComponent({
   name: "Quotes",
   description:
-    "What real players wrote on Reddit. rows come from the player_voices Query; the component opens the top thread and shows the answers. Never write quotes yourself.",
+    "What real players wrote on Reddit. rows come from the player_voices Query; the component opens the top thread, sums the answers up as reasons to buy and reasons to wait, and shows the comments behind them. Never write quotes or a summary yourself.",
   props: z.object({ title: z.string(), rows: Rows, empty: z.string().optional() }),
   component: function Quotes({ props }) {
     const { tool } = useHaul();
@@ -478,19 +534,34 @@ const Quotes = defineComponent({
     const threads = (Array.isArray(props.rows) ? props.rows : []).filter(isThread);
     const top = threads[0];
     const [answers, setAnswers] = useState<Voice[] | "failed" | null>(null);
+    const [take, setTake] = useState<Take | "pending" | null>(null);
     const topUrl = top?.url;
+    const game = top?.game ?? "";
+    const topic = top?.topic ?? "";
     useEffect(() => {
       if (streaming || !topUrl) return;
       let live = true;
       setAnswers(null);
+      setTake(null);
       tool<{ rows: Voice[] }>("thread_answers", { url: topUrl }).then(
-        (result) => live && setAnswers(result.rows),
+        (result) => {
+          if (!live) return;
+          const rows = result.rows ?? [];
+          setAnswers(rows);
+          // Two comments are not a pattern worth summing up.
+          if (!game || rows.length < 3) return;
+          setTake("pending");
+          tool<{ take: Take | null }>("thread_take", { url: topUrl, game, topic }).then(
+            (summed) => live && setTake(summed.take ?? null),
+            () => live && setTake(null),
+          );
+        },
         () => live && setAnswers("failed"),
       );
       return () => {
         live = false;
       };
-    }, [topUrl, streaming, tool]);
+    }, [topUrl, game, topic, streaming, tool]);
 
     if (!top)
       return (
@@ -529,18 +600,37 @@ const Quotes = defineComponent({
             <div className="bone tall" />
           </div>
         ) : (
-          <div className={"quoteWall" + (loading ? " refreshing" : "")}>
-            {quotes.slice(0, 6).map((voice, i) => (
-              <blockquote key={i + voice.url}>
-                <p>{voice.text}</p>
-                <footer>
-                  <a href={voice.url} target="_blank" rel="noreferrer">
-                    {voice.author} · {voice.source} <Icon name="out" size={12} />
-                  </a>
-                </footer>
-              </blockquote>
-            ))}
-          </div>
+          <>
+            {take === "pending" && (
+              <div className="take" role="status" aria-label="Summing up the answers">
+                <div className="bone tall" />
+                <div className="bone tall" />
+                <small>Summing up what these players said…</small>
+              </div>
+            )}
+            {take && take !== "pending" && (
+              <div className="take">
+                <TakeColumn side="buy" points={take.buy} />
+                <TakeColumn side="wait" points={take.wait} />
+                <small>
+                  Summed up from {quotes.length} answers in this thread. Each point links to the comment it comes from.
+                </small>
+              </div>
+            )}
+            {take && quotes.length > 0 && <h3 className="quoteSub">In their words</h3>}
+            <div className={"quoteWall" + (loading ? " refreshing" : "")}>
+              {quotes.slice(0, take && take !== "pending" ? 4 : 6).map((voice, i) => (
+                <blockquote key={i + voice.url}>
+                  <p>{voice.text}</p>
+                  <footer>
+                    <a href={voice.url} target="_blank" rel="noreferrer">
+                      {voice.author} · {voice.source} <Icon name="out" size={12} />
+                    </a>
+                  </footer>
+                </blockquote>
+              ))}
+            </div>
+          </>
         )}
         {others.length > 0 && (
           <ul className="threads">
@@ -555,6 +645,277 @@ const Quotes = defineComponent({
               </li>
             ))}
           </ul>
+        )}
+      </section>
+    );
+  },
+});
+
+/* ---------- The haul, checked ---------- */
+
+const HaulItem = defineComponent({
+  name: "HaulItem",
+  description:
+    "One game in the shopper's haul, inside a HaulCheck. role: what this game adds to the haul, under 8 words. hours: your rough estimate of the hours it takes to finish, when you know the game.",
+  props: z.object({ appId: z.number(), role: z.string(), hours: z.number().optional() }),
+  component: () => null,
+});
+
+const Swap = defineComponent({
+  name: "Swap",
+  description:
+    "One change to the haul, inside a HaulCheck: drop one game the haul holds and add zero to two games in its place. why: one sentence, under 24 words, with no prices in it. The shopper applies it with one tap.",
+  props: z.object({ dropAppId: z.number(), addAppIds: z.array(z.number()), why: z.string() }),
+  component: () => null,
+});
+
+const HaulCheck = defineComponent({
+  name: "HaulCheck",
+  description:
+    "The answer to \"check my haul\". Lists the haul with live prices, adds the money up against the budget and your hours up into playtime, flags games of the same kind, and offers your swaps. items: one HaulItem per game in the haul. swaps: zero to three Swap items.",
+  props: z.object({ items: z.array(HaulItem.ref), swaps: z.array(Swap.ref).optional() }),
+  component: function HaulCheck({ props }) {
+    const { money, store, plan, budget, taste, togglePlan, swap } = useHaul();
+    useSyncExternalStore(store.subscribe, store.snapshot);
+    const streaming = useIsStreaming();
+    const items = (props.items ?? []).filter((item) => item?.props && Number.isInteger(item.props.appId));
+    const swaps = (props.swaps ?? []).filter(
+      (item) => item?.props && Number.isInteger(item.props.dropAppId) && Array.isArray(item.props.addAppIds),
+    );
+    useEffect(() => {
+      // Waiting for the stream to end keeps a half-typed id from costing a lookup.
+      if (streaming) return;
+      for (const item of swaps)
+        for (const id of [item.props.dropAppId, ...item.props.addAppIds]) if (Number.isInteger(id)) store.want(id);
+    });
+
+    // The haul itself is the list: it stays right while the shopper swaps and removes games.
+    const rows = plan
+      .map((id) => ({ game: store.get(id), item: items.find((entry) => entry.props.appId === id) }))
+      .filter((row): row is { game: Game; item: (typeof items)[number] | undefined } => !!row.game);
+    if (!rows.length)
+      return <p className="empty">Your haul is empty. Tap Add on any game, then check it again.</p>;
+
+    const total = rows.reduce((sum, row) => sum + (row.game.priced ? row.game.price : 0), 0);
+    const saved = rows.reduce((sum, row) => sum + row.game.saving, 0);
+    const timed = rows.filter((row) => (row.item?.props.hours ?? 0) > 0);
+    const hours = timed.reduce((sum, row) => sum + (row.item?.props.hours ?? 0), 0);
+    const left = budget - total;
+    const groups = overlaps(rows.map((row) => row.game));
+    const long = taste?.length === "short" ? timed.filter((row) => (row.item?.props.hours ?? 0) >= 40) : [];
+    const noDeck = taste?.deck ? rows.filter((row) => row.game.deck === "unsupported") : [];
+    const names = (list: { game: Game }[]) => list.map((row) => row.game.name).join(", ");
+    const open = swaps
+      .map((item) => {
+        const drop = store.get(item.props.dropAppId);
+        const adds = item.props.addAppIds.map((id) => store.get(id)).filter((game): game is Game => !!game);
+        const done = !plan.includes(item.props.dropAppId) && adds.length > 0 && adds.every((game) => plan.includes(game.appId));
+        return { item, drop, adds, done };
+      })
+      // A swap for a game that has since left the haul some other way has nothing left to offer.
+      .filter((entry) => entry.drop && (entry.done || plan.includes(entry.drop.appId)));
+
+    return (
+      <section className="haulCheck">
+        <div className="stats">
+          <div className="stat">
+            <span className="statLabel">In your haul</span>
+            <strong>{rows.length}</strong>
+            <small>{rows.length === 1 ? "game" : "games"}</small>
+          </div>
+          <div className={"stat" + (left < 0 ? " warn" : "")}>
+            <span className="statLabel">Total</span>
+            <strong>{formatMoney(total, money)}</strong>
+            <small>
+              {left < 0
+                ? formatMoney(-left, money) + " over your budget"
+                : formatMoney(left, money) + " left of " + formatMoney(budget, money)}
+            </small>
+          </div>
+          <div className="stat">
+            <span className="statLabel">You save</span>
+            <strong>{formatMoney(saved, money)}</strong>
+            <small>against full price</small>
+          </div>
+          {hours > 0 && (
+            <div className="stat">
+              <span className="statLabel">Playtime</span>
+              <strong>~{Math.round(hours)} h</strong>
+              <small>
+                A rough estimate{timed.length < rows.length ? " for " + timed.length + " of the " + rows.length + " games" : ""},
+                not store data. About {Math.max(Math.round(hours / 10), 1)} weeks at 10 hours a week.
+              </small>
+            </div>
+          )}
+        </div>
+
+        {groups.map((group) => (
+          <p className="note warn" key={group.kind}>
+            <b>
+              {group.games.length} of these are {group.kind} games:
+            </b>{" "}
+            {group.games.map((game) => game.name).join(", ")}.
+          </p>
+        ))}
+        {!groups.length && rows.length >= 2 && (
+          <p className="note good">No two games here are the same kind, so nothing doubles up.</p>
+        )}
+        {long.length > 0 && (
+          <p className="note warn">
+            You said you like short games. {names(long)} {long.length === 1 ? "is a long one" : "are long ones"}.
+          </p>
+        )}
+        {noDeck.length > 0 && (
+          <p className="note warn">
+            {names(noDeck)} {noDeck.length === 1 ? "does" : "do"} not run on Steam Deck, which you play on.
+          </p>
+        )}
+
+        <ul className="haulLines">
+          {rows.map(({ game, item }) => (
+            <li key={game.appId}>
+              {game.capsule && <img src={game.capsule} alt="" loading="lazy" />}
+              <span className="lineText">
+                <b>{game.name}</b>
+                <small>{item?.props.role || kindOf(game) || game.tags[0] || "Added after this check"}</small>
+              </span>
+              {(item?.props.hours ?? 0) > 0 && <span className="hours">~{Math.round(item!.props.hours!)} h</span>}
+              <PriceTag game={game} />
+              <a className="ghost" href={game.url} target="_blank" rel="noreferrer">
+                Open on Steam <Icon name="out" size={12} />
+              </a>
+              <button type="button" className="remove" aria-label={"Remove " + game.name} onClick={() => togglePlan(game.appId)}>
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        {open.length > 0 && (
+          <div className="swaps">
+            <h2>Swaps worth a look</h2>
+            <div className="swapGrid">
+              {open.map(({ item, drop, adds, done }) => {
+                const change = adds.reduce((sum, game) => sum + (game.priced ? game.price : 0), 0) - (drop!.priced ? drop!.price : 0);
+                return (
+                  <article className={"swap" + (done ? " done" : "")} key={item.props.dropAppId}>
+                    <div className="swapSides">
+                      <div className="swapOut">
+                        <span>Drop</span>
+                        <b>{drop!.name}</b>
+                        <PriceTag game={drop!} />
+                      </div>
+                      <Icon name="swap" size={18} />
+                      <div className="swapIn">
+                        <span>{adds.length ? "Add" : "Add nothing"}</span>
+                        {adds.map((game) => (
+                          <a key={game.appId} href={game.url} target="_blank" rel="noreferrer">
+                            <b>{game.name}</b>
+                            <PriceTag game={game} />
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                    <p>{item.props.why}</p>
+                    <div className="swapFoot">
+                      <span>
+                        {change === 0
+                          ? "Same money"
+                          : change < 0
+                            ? "Frees " + formatMoney(-change, money)
+                            : "Costs " + formatMoney(change, money) + " more"}
+                      </span>
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={done || streaming}
+                        onClick={() => swap(drop!.appId, adds.map((game) => game.appId))}
+                      >
+                        <Icon name={done ? "check" : "swap"} size={14} />
+                        {done ? "Swapped" : "Make this swap"}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </section>
+    );
+  },
+});
+
+/* ---------- A friend's wishlist ---------- */
+
+const isFriend = (value: unknown): value is Friend =>
+  !!value && typeof value === "object" && typeof (value as Friend).name === "string";
+
+const FriendPicker = defineComponent({
+  name: "FriendPicker",
+  description:
+    "A box where the shopper pastes a friend's Steam profile. It writes the $variable that a friend_wishlist Query reads, and shows who was found. friend and problem come straight from that Query: theirs.friend and theirs.problem.",
+  props: z.object({
+    label: z.string(),
+    value: reactive(z.string()),
+    friend: z.any().optional(),
+    problem: z.string().optional(),
+  }),
+  component: function FriendPicker({ props }) {
+    const field = useStateField(props.label, props.value);
+    const loading = useIsQueryLoading();
+    const current = typeof field.value === "string" ? field.value : "";
+    const [draft, setDraft] = useState(current === "sample" ? "" : current);
+    const friend = isFriend(props.friend) ? props.friend : null;
+    return (
+      <section className="friend">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (draft.trim()) field.setValue(draft.trim());
+          }}
+        >
+          <label htmlFor="friend-profile">{props.label}</label>
+          <div className="field">
+            <input
+              id="friend-profile"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="steamcommunity.com/id/theirname"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={200}
+            />
+            <button type="submit" className="primary" disabled={!draft.trim() || loading}>
+              {loading ? "Looking…" : "Look up"}
+            </button>
+          </div>
+        </form>
+        {friend ? (
+          <p className="friendFound">
+            {friend.avatar && <img src={friend.avatar} alt="" />}
+            <span>
+              <b>{friend.name}</b> wants {friend.total} {friend.total === 1 ? "game" : "games"}, and {friend.onSale}{" "}
+              {friend.onSale === 1 ? "is" : "are"} on sale now.
+            </span>
+          </p>
+        ) : props.problem ? (
+          <p className="failure" role="alert">
+            {props.problem}
+          </p>
+        ) : (
+          !loading && (
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => {
+                setDraft("");
+                field.setValue("sample");
+              }}
+            >
+              No link handy? Try a sample friend <Icon name="arrow" size={14} />
+            </button>
+          )
         )}
       </section>
     );
@@ -702,6 +1063,8 @@ const Screen = defineComponent({
         Verdict.ref,
         PriceCheck.ref,
         Quotes.ref,
+        HaulCheck.ref,
+        FriendPicker.ref,
         Controls.ref,
         BarChart.ref,
         Note.ref,
@@ -737,6 +1100,10 @@ export const library = createLibrary({
     Verdict,
     PriceCheck,
     Quotes,
+    HaulCheck,
+    HaulItem,
+    Swap,
+    FriendPicker,
     Controls,
     Slider,
     Chips,
@@ -752,7 +1119,20 @@ export const library = createLibrary({
     { name: "Page", components: ["Screen", "Stats", "Stat", "Note", "Text", "BarChart"] },
     {
       name: "Games",
-      components: ["BudgetPlanner", "Pick", "Shelf", "DealGrid", "Compare", "CompareRow", "Verdict", "PriceCheck", "Quotes"],
+      components: [
+        "BudgetPlanner",
+        "Pick",
+        "Shelf",
+        "DealGrid",
+        "Compare",
+        "CompareRow",
+        "Verdict",
+        "PriceCheck",
+        "Quotes",
+        "HaulCheck",
+        "HaulItem",
+        "Swap",
+      ],
       notes: [
         "- Pick, Compare, Verdict and PriceCheck take Steam app ids. Use only ids listed in the shopper's data. For any other game, run a Query and show its rows in a DealGrid.",
         "- Never type a price, discount or review score into text. The components show the real ones.",
@@ -760,7 +1140,7 @@ export const library = createLibrary({
     },
     {
       name: "Controls and actions",
-      components: ["Controls", "Slider", "Chips", "Button", "Leads", "Lead"],
+      components: ["Controls", "Slider", "Chips", "FriendPicker", "Button", "Leads", "Lead"],
       notes: [
         "- A Slider or Chips control must be bound to a $variable that a Query argument reads, so moving it refreshes the list without asking you again.",
       ],
