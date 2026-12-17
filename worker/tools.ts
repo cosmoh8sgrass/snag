@@ -1,9 +1,9 @@
 import type { ToolSpec } from "@openuidev/lang-core";
-import type { Game, Session } from "../shared/types";
-import { priceHistory } from "./cheapshark";
-import type { Env } from "./env";
-import { playerVoices } from "./monid";
-import { findDeals, getGames, getWishlist, moneyFrom, resolveProfile, SteamError, type DealQuery } from "./steam";
+import type { Game, Session } from "../shared/types.ts";
+import { priceHistory } from "./cheapshark.ts";
+import type { Env } from "./env.ts";
+import { playerVoices, threadAnswers } from "./monid.ts";
+import { findDeals, getGames, getWishlist, moneyFrom, resolveProfile, SteamError, type DealQuery } from "./steam.ts";
 
 /** A wishlist anyone can try. Real store data, no Steam account needed. */
 const SAMPLE_WISHLIST = [
@@ -65,7 +65,7 @@ export const TOOL_SPECS: ToolSpec[] = [
   {
     name: "player_voices",
     description:
-      "Recent Reddit comments from players about one game. Show the rows in Quotes. Each uncached call costs a fraction of a cent, so use at most one per screen.",
+      "Reddit threads where players discuss one game. Pass the rows to Quotes, which opens the top thread and shows what people answered. Each uncached call costs a fraction of a cent, so use at most one per screen.",
     inputSchema: {
       type: "object",
       properties: {
@@ -81,7 +81,12 @@ export const TOOL_SPECS: ToolSpec[] = [
           type: "array",
           items: {
             type: "object",
-            properties: { text: { type: "string" }, author: { type: "string" }, url: { type: "string" } },
+            properties: {
+              title: { type: "string" },
+              source: { type: "string", description: "The subreddit" },
+              replies: { type: "number" },
+              url: { type: "string" },
+            },
           },
         },
       },
@@ -91,11 +96,10 @@ export const TOOL_SPECS: ToolSpec[] = [
 ];
 
 export class ToolError extends Error {
-  constructor(
-    message: string,
-    readonly status = 400,
-  ) {
+  readonly status: number;
+  constructor(message: string, status = 400) {
     super(message);
+    this.status = status;
   }
 }
 
@@ -166,6 +170,11 @@ export async function runTool(
       const game = text(args.game);
       if (!game) throw new ToolError("player_voices needs a game name.");
       return playerVoices(env, game, text(args.topic) ?? "worth it");
+    }
+    case "thread_answers": {
+      const url = text(args.url);
+      if (!url) throw new ToolError("thread_answers needs a thread link.");
+      return threadAnswers(env, url);
     }
     case "price_history": {
       const appId = number(args.appId);

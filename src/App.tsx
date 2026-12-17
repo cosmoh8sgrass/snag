@@ -52,6 +52,9 @@ const BASE_RECEIPT: Receipt = {
 
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
 
+// Lookups cost fractions of a cent, so the receipt needs five decimals to show them at all.
+const usd = (amount: number) => "$" + amount.toFixed(5);
+
 /** The budget a finished screen declares, e.g. when the shopper asked "what can I get for 500". */
 const declaredBudget = (program: string) => {
   const match = program.match(/^\$budget\s*=\s*(\d+(?:\.\d+)?)\s*$/m);
@@ -184,8 +187,9 @@ export function App() {
       setOpenError("");
       try {
         const next = await openSession(profile, cc);
-        store.remember(next.games);
         sessionRef.current = next;
+        store.reset();
+        store.remember(next.games);
         setSession(next);
         save("profile", profile);
         save("cc", next.cc);
@@ -213,6 +217,11 @@ export function App() {
     restored.current = true;
     void open(saved<string | null>("profile", null), saved<string | null>("cc", null));
   }, [open]);
+
+  // A saved haul can hold games found by sale search, which the wishlist fetch does not bring back.
+  useEffect(() => {
+    if (session) for (const id of plan) store.want(id);
+  }, [plan, session, store]);
 
   useEffect(() => {
     if (!session) return;
@@ -486,7 +495,7 @@ export function App() {
                           : "Monid · " + r.provider + " " + r.endpoint}
                       </small>
                     </span>
-                    <span>{r.usd > 0 ? "$" + r.usd.toFixed(4) : r.cached ? "cached" : "free"}</span>
+                    <span>{r.usd > 0 ? usd(r.usd) : r.cached ? "cached" : "free"}</span>
                   </li>
                 ))}
               </ul>
@@ -494,7 +503,7 @@ export function App() {
             <dl className="totals">
               <div>
                 <dt>This screen</dt>
-                <dd>{"$" + paid.toFixed(4)}</dd>
+                <dd>{usd(paid)}</dd>
               </div>
             </dl>
           </div>

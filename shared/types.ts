@@ -49,14 +49,20 @@ export type Session = {
   saleEnds: number | null;
 };
 
+/** One thing a player wrote, with a link back to where they wrote it. */
 export type Voice = {
   text: string;
   author: string;
   score: number;
   url: string;
+  /** The subreddit, as "r/name". */
   source: string;
+  /** Title of the thread it was written in. */
   title: string;
 };
+
+/** A Reddit thread about a game. `text` is the opening post, which may be empty. */
+export type Thread = Voice & { replies: number };
 
 /** What one paid data call cost. Shown to the user on every screen. */
 export type Receipt = {

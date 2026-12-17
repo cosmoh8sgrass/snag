@@ -1,11 +1,10 @@
-import type { Env } from "./env";
+import type { Env } from "./env.ts";
 
 export class LlmError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
+  readonly status: number;
+  constructor(status: number, message: string) {
     super(message);
+    this.status = status;
   }
 }
 

@@ -1,12 +1,12 @@
-import type { Health, ScreenRequest } from "../shared/types";
-import type { Env } from "./env";
-import { LlmError, streamText } from "./llm";
-import { MonidError } from "./monid";
-import { priceHistory } from "./cheapshark";
-import { findGames, overviewScreen, planScreen } from "./planner";
-import { buildMessages } from "./prompt";
-import { getGames, SteamError } from "./steam";
-import { loadWishlist, openSession, runTool, ToolError, type Shopper } from "./tools";
+import type { Health, ScreenRequest } from "../shared/types.ts";
+import type { Env } from "./env.ts";
+import { LlmError, streamText } from "./llm.ts";
+import { MonidError } from "./monid.ts";
+import { priceHistory } from "./cheapshark.ts";
+import { findGames, overviewScreen, planScreen } from "./planner.ts";
+import { buildMessages } from "./prompt.ts";
+import { getGames, SteamError } from "./steam.ts";
+import { loadWishlist, openSession, runTool, ToolError, type Shopper } from "./tools.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -152,7 +152,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
   if (tool) {
     const body = (await request.json().catch(() => null)) as { args?: unknown; shopper?: unknown } | null;
     const args = body?.args && typeof body.args === "object" ? (body.args as Record<string, unknown>) : {};
-    if (tool === "player_voices" && !(await allow(request, "voices", 30, 3600)))
+    if ((tool === "player_voices" || tool === "thread_answers") && !(await allow(request, "voices", 40, 3600)))
       return fail("You have looked up a lot of player comments this hour. Try again later.", 429);
     return json(await runTool(env, tool, args, shopperFrom(body?.shopper, request)));
   }

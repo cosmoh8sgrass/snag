@@ -31,6 +31,14 @@ export class GameStore {
     return this.missing.has(appId);
   }
 
+  /** Prices belong to one store region, so a new session starts from nothing. */
+  reset() {
+    this.games.clear();
+    this.missing.clear();
+    this.queue.clear();
+    this.emit();
+  }
+
   remember(games: Game[]) {
     let changed = false;
     for (const game of games) {

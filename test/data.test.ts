@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Game } from "../shared/types.ts";
+import { formatMoney } from "../src/lib/format.ts";
+import { htmlToText, spokenNames } from "../worker/monid.ts";
+import { moneyFrom, reviewScore } from "../worker/steam.ts";
+
+const priced = (priceText: string) => [{ priced: true, priceText } as Game];
+
+test("the currency format is read off a price Steam formatted", () => {
+  assert.deepEqual(moneyFrom(priced("$9.99")), { prefix: "$", suffix: "", decimals: 2 });
+  assert.deepEqual(moneyFrom(priced("₹ 1,300")), { prefix: "₹ ", suffix: "", decimals: 0 });
+  assert.deepEqual(moneyFrom(priced("34.49 AED")), { prefix: "", suffix: " AED", decimals: 2 });
+  assert.deepEqual(moneyFrom(priced("14,79€")), { prefix: "", suffix: "€", decimals: 2 });
+  assert.deepEqual(moneyFrom(priced("¥ 1,200")), { prefix: "¥ ", suffix: "", decimals: 0 });
+});
+
+test("computed amounts are printed in the region's format", () => {
+  assert.equal(formatMoney(1585.56, { prefix: "", suffix: " AED", decimals: 2 }), "1,585.56 AED");
+  assert.equal(formatMoney(200, { prefix: "", suffix: " AED", decimals: 2 }), "200 AED");
+  assert.equal(formatMoney(1299.5, { prefix: "₹ ", suffix: "", decimals: 0 }), "₹ 1,300");
+  assert.equal(formatMoney(-25.5, { prefix: "$", suffix: "", decimals: 2 }), "-$25.50");
+});
+
+test("a handful of perfect reviews does not outrank a game hundreds of thousands love", () => {
+  const tiny = reviewScore({ reviewPct: 100, reviewCount: 12 });
+  const loved = reviewScore({ reviewPct: 97, reviewCount: 300_000 });
+  assert.ok(loved > tiny, loved + " should beat " + tiny);
+  assert.equal(reviewScore({ reviewPct: null, reviewCount: 0 }), 0);
+});
+
+test("Reddit is searched for the name players actually use", () => {
+  assert.deepEqual(spokenNames("Cyberpunk 2077"), ["Cyberpunk 2077"]);
+  assert.deepEqual(spokenNames("Disco Elysium - The Final Cut"), ["Disco Elysium"]);
+  assert.equal(spokenNames("The Witcher 3: Wild Hunt — Remastered")[0], "The Witcher 3");
+  assert.equal(spokenNames("Sekiro™: Shadows Die Twice - GOTY Edition")[0], "Sekiro");
+});
+
+test("a sequel is never searched under the first game's name", () => {
+  const names = spokenNames("Hollow Knight: Silksong");
+  assert.equal(names[0], "Silksong");
+  assert.ok(!names.includes("Hollow Knight"));
+});
+
+test("comment HTML becomes plain text", () => {
+  assert.equal(
+    htmlToText('<div class="md"><p>It&#39;s great &amp; cheap.</p>\n<p>Buy it &gt; wait.</p></div>'),
+    "It's great & cheap. Buy it > wait.",
+  );
+  assert.equal(htmlToText("<p>caf&#xe9; &quot;ok&quot;&nbsp;now</p>"), 'café "ok" now');
+});

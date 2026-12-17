@@ -1,4 +1,4 @@
-import type { Money } from "../../shared/types";
+import type { Money } from "../../shared/types.ts";
 
 /** Formats a computed amount (a total, a remaining budget) the way Steam formats prices in this region. */
 export function formatMoney(amount: number, money: Money): string {

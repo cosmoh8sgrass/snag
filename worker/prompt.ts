@@ -1,8 +1,8 @@
 import { generateSystemPrompt, type LibrarySpec } from "@openuidev/lang-core";
-import type { Game, PriceHistory, ScreenRequest } from "../shared/types";
+import type { Game, PriceHistory, ScreenRequest } from "../shared/types.ts";
 import spec from "../src/generated/spec.json";
-import type { ChatMessage } from "./llm";
-import { TOOL_SPECS } from "./tools";
+import type { ChatMessage } from "./llm.ts";
+import { TOOL_SPECS } from "./tools.ts";
 
 const MAX_GAMES_IN_PROMPT = 60;
 

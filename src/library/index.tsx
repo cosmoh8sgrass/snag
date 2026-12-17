@@ -12,8 +12,8 @@ import {
 } from "@openuidev/react-lang";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { z } from "zod/v4";
-import type { Game, PriceHistory, Voice } from "../../shared/types";
-import { formatMoney, formatValue, shortDate } from "../lib/format";
+import type { Game, PriceHistory, Thread, Voice } from "../../shared/types";
+import { compactCount, formatMoney, formatValue, shortDate } from "../lib/format";
 import { useGame, useHaul } from "./context";
 import { CardSkeleton, GameCard, Icon, PlanButton, PriceTag, ReviewChip } from "./parts";
 
@@ -459,32 +459,74 @@ const PriceCheck = defineComponent({
   },
 });
 
+const isThread = (row: unknown): row is Thread =>
+  !!row && typeof row === "object" && typeof (row as Thread).title === "string" && typeof (row as Thread).url === "string";
+
 const Quotes = defineComponent({
   name: "Quotes",
   description:
-    "What real players wrote, from rows returned by the player_voices Query. Never write quotes yourself.",
+    "What real players wrote on Reddit. rows come from the player_voices Query; the component opens the top thread and shows the answers. Never write quotes yourself.",
   props: z.object({ title: z.string(), rows: Rows, empty: z.string().optional() }),
   component: function Quotes({ props }) {
+    const { tool } = useHaul();
     const loading = useIsQueryLoading();
     const streaming = useIsStreaming();
-    const voices = (Array.isArray(props.rows) ? props.rows : []).filter(
-      (row): row is Voice => !!row && typeof row.text === "string" && typeof row.url === "string",
-    );
+    const threads = (Array.isArray(props.rows) ? props.rows : []).filter(isThread);
+    const top = threads[0];
+    const [answers, setAnswers] = useState<Voice[] | "failed" | null>(null);
+    const topUrl = top?.url;
+    useEffect(() => {
+      if (streaming || !topUrl) return;
+      let live = true;
+      setAnswers(null);
+      tool<{ rows: Voice[] }>("thread_answers", { url: topUrl }).then(
+        (result) => live && setAnswers(result.rows),
+        () => live && setAnswers("failed"),
+      );
+      return () => {
+        live = false;
+      };
+    }, [topUrl, streaming, tool]);
+
+    if (!top)
+      return (
+        <section className="quotes">
+          <h2>{props.title}</h2>
+          {loading || streaming ? (
+            <>
+              <p className="quoteStatus">Searching Reddit through Monid…</p>
+              <div className="quoteWall">
+                <div className="bone tall" />
+                <div className="bone tall" />
+              </div>
+            </>
+          ) : (
+            <p className="empty">{props.empty ?? "No player threads found for this."}</p>
+          )}
+        </section>
+      );
+
+    // When the thread cannot be read, the opening posts of the threads are still players talking.
+    const fallback = threads.filter((thread) => thread.text.length >= 80);
+    const quotes = Array.isArray(answers) && answers.length ? answers : answers === null ? [] : fallback;
+    const others = threads.slice(1, 4);
     return (
       <section className="quotes">
         <h2>{props.title}</h2>
-        {!voices.length ? (
-          loading || streaming ? (
-            <div className="quoteWall">
-              <div className="bone tall" />
-              <div className="bone tall" />
-            </div>
-          ) : (
-            <p className="empty">{props.empty ?? "No player comments found for this."}</p>
-          )
+        <p className="quoteStatus">
+          <a href={top.url} target="_blank" rel="noreferrer">
+            “{top.title}”
+          </a>{" "}
+          · {top.source} · {compactCount(top.replies)} replies
+        </p>
+        {answers === null ? (
+          <div className="quoteWall">
+            <div className="bone tall" />
+            <div className="bone tall" />
+          </div>
         ) : (
           <div className={"quoteWall" + (loading ? " refreshing" : "")}>
-            {voices.slice(0, 6).map((voice, i) => (
+            {quotes.slice(0, 6).map((voice, i) => (
               <blockquote key={i + voice.url}>
                 <p>{voice.text}</p>
                 <footer>
@@ -495,6 +537,20 @@ const Quotes = defineComponent({
               </blockquote>
             ))}
           </div>
+        )}
+        {others.length > 0 && (
+          <ul className="threads">
+            {others.map((thread) => (
+              <li key={thread.url}>
+                <a href={thread.url} target="_blank" rel="noreferrer">
+                  {thread.title}
+                </a>
+                <span>
+                  {thread.source} · {compactCount(thread.replies)} replies
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
     );

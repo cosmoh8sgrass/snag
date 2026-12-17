@@ -1,6 +1,6 @@
-import type { PriceHistory } from "../shared/types";
-import { cached } from "./cache";
-import { getGames } from "./steam";
+import type { PriceHistory } from "../shared/types.ts";
+import { cached } from "./cache.ts";
+import { getGames } from "./steam.ts";
 
 // CheapShark refuses generic clients and asks for a descriptive User-Agent.
 const HEADERS = { "User-Agent": "haul-sale-copilot/0.1 (OpenUI buildathon project)" };

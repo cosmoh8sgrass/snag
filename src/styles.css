@@ -1114,6 +1114,44 @@ input[type="range"] {
   margin-bottom: 14px;
 }
 
+.quotes h2 {
+  margin-bottom: 4px;
+}
+
+.quoteStatus {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.quoteStatus a {
+  color: var(--text);
+}
+
+.threads {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px dashed var(--line);
+}
+
+.threads li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 14px;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: 14px;
+}
+
+.threads span {
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
 /* ---------- Controls ---------- */
 
 .controls {

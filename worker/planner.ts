@@ -1,5 +1,5 @@
-import type { Game, PriceHistory, ScreenRequest } from "../shared/types";
-import { reviewScore } from "./steam";
+import type { Game, PriceHistory, ScreenRequest } from "../shared/types.ts";
+import { reviewScore } from "./steam.ts";
 
 /**
  * Writes a screen without a model. It answers the home screen for everyone, and every question
