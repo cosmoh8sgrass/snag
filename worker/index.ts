@@ -1,4 +1,6 @@
+import { createParser, type LibraryJSONSchema } from "@openuidev/lang-core";
 import type { Health, ScreenRequest } from "../shared/types.ts";
+import spec from "../src/generated/spec.json";
 import type { Env } from "./env.ts";
 import { LlmError, streamText } from "./llm.ts";
 import { MonidError } from "./monid.ts";
@@ -66,7 +68,30 @@ const streamHeaders = (source: "model" | "planner", notice = "") => ({
   "X-Haul-Notice": encodeURIComponent(notice),
 });
 
-async function screen(request: Request, env: Env): Promise<Response> {
+const SCREEN_TTL = 3 * 3600;
+
+/**
+ * Where a model's answer to a fresh question is kept. The starter questions are the same for
+ * every visitor, and the free model plan allows about a hundred calls a day, so answers are
+ * reused. A program holds no prices (components look them up live), so it does not go stale.
+ */
+async function screenKey(env: Env, input: ScreenRequest): Promise<Request> {
+  const parts = [env.LLM_MODEL, input.sample ? "sample" : input.steamId, input.cc, input.budget, input.plan.join("."), input.question.toLowerCase()];
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(parts.join("|")));
+  const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return new Request("https://cache.haul.internal/screen-v1/" + hex);
+}
+
+/** Keeps a finished answer only if it is a whole, valid program: a cut-off one must not be replayed. */
+async function keepScreen(key: Request, stream: ReadableStream<Uint8Array>): Promise<void> {
+  const program = await new Response(stream).text().catch(() => "");
+  if (!program) return;
+  const result = createParser(spec.schema as unknown as LibraryJSONSchema, spec.root).parse(program);
+  if (!result.root || result.meta.incomplete || result.meta.errors.length || result.meta.unresolved.length) return;
+  await caches.default.put(key, new Response(program, { headers: { "Cache-Control": "max-age=" + SCREEN_TTL } }));
+}
+
+async function screen(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const body = (await request.json().catch(() => null)) as ScreenRequest | null;
   if (!body || typeof body.question !== "string") return fail("Ask a question.", 400);
   const question = body.question.trim().slice(0, 400);
@@ -92,6 +117,11 @@ async function screen(request: Request, env: Env): Promise<Response> {
   // The home screen is the same for everyone with this wishlist, so it never needs a model.
   if (!question) return new Response(trickle(overviewScreen(games)), { headers: streamHeaders("planner") });
 
+  // A follow-up depends on the screen it came from, so only fresh questions are reused.
+  const key = env.LLM_API_KEY && !input.current ? await screenKey(env, input) : null;
+  const kept = key ? await (await caches.default.match(key))?.text() : undefined;
+  if (kept) return new Response(trickle(kept), { headers: streamHeaders("model") });
+
   // A call on a named game should rest on its price record, not only on today's discount.
   const records = (
     await Promise.all(
@@ -115,7 +145,10 @@ async function screen(request: Request, env: Env): Promise<Response> {
       buildMessages(input, games, total, sample, ends, records),
       AbortSignal.any([request.signal, AbortSignal.timeout(90_000)]),
     );
-    return new Response(stream, { headers: streamHeaders("model") });
+    if (!key) return new Response(stream, { headers: streamHeaders("model") });
+    const [toShopper, toCache] = stream.tee();
+    ctx.waitUntil(keepScreen(key, toCache));
+    return new Response(toShopper, { headers: streamHeaders("model") });
   } catch (error) {
     const reason =
       error instanceof LlmError && error.status === 429
@@ -126,7 +159,7 @@ async function screen(request: Request, env: Env): Promise<Response> {
   }
 }
 
-async function api(request: Request, env: Env, url: URL): Promise<Response> {
+async function api(request: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
   const path = url.pathname;
   if (path === "/api/health" && request.method === "GET")
     return json({ llm: !!env.LLM_API_KEY, monid: !!env.MONID_API_KEY, model: env.LLM_MODEL } satisfies Health);
@@ -146,7 +179,7 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
   const origin = request.headers.get("Origin");
   if (origin && new URL(origin).host !== url.host) return fail("Cross-site requests are not allowed.", 403);
 
-  if (path === "/api/screen") return screen(request, env);
+  if (path === "/api/screen") return screen(request, env, ctx);
 
   const tool = path.match(/^\/api\/tool\/([a-z_]+)$/)?.[1];
   if (tool) {
@@ -160,11 +193,11 @@ async function api(request: Request, env: Env, url: URL): Promise<Response> {
 }
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     try {
-      return await api(request, env, url);
+      return await api(request, env, ctx, url);
     } catch (error) {
       if (error instanceof ToolError) return fail(error.message, error.status);
       if (error instanceof SteamError) return fail(error.message, 502);

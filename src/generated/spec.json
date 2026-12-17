@@ -47,7 +47,7 @@
     },
     "Quotes": {
       "signature": "Quotes(title: string, rows: Rows, empty?: string)",
-      "description": "What real players wrote, from rows returned by the player_voices Query. Never write quotes yourself."
+      "description": "What real players wrote on Reddit. rows come from the player_voices Query; the component opens the top thread and shows the answers. Never write quotes yourself."
     },
     "Controls": {
       "signature": "Controls(items: (Slider | Chips)[])",
@@ -540,7 +540,7 @@
           "rows"
         ],
         "additionalProperties": false,
-        "description": "What real players wrote, from rows returned by the player_voices Query. Never write quotes yourself."
+        "description": "What real players wrote on Reddit. rows come from the player_voices Query; the component opens the top thread and shows the answers. Never write quotes yourself."
       },
       "Controls": {
         "type": "object",
