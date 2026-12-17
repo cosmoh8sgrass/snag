@@ -4,6 +4,8 @@ import type { Env } from "./env.ts";
 import { completeText, type ChatMessage } from "./llm.ts";
 
 const MAX_POINTS = 3;
+// The answer is about 150 tokens, but the model thinks first and that counts too: about 600 for a short thread.
+const MAX_TOKENS = 2000;
 
 export function takePrompt(game: string, topic: string, voices: Voice[]): ChatMessage[] {
   return [
@@ -77,7 +79,7 @@ export async function playerTake(
     21600,
     async () => {
       try {
-        const reply = await completeText(env, takePrompt(thread.game, thread.topic, voices), AbortSignal.timeout(20_000), 700);
+        const reply = await completeText(env, takePrompt(thread.game, thread.topic, voices), AbortSignal.timeout(20_000), MAX_TOKENS);
         return readTake(reply, voices);
       } catch (error) {
         console.error("take: model call failed", String(error));

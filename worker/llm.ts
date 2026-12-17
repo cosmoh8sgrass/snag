@@ -30,8 +30,13 @@ export async function completeText(
     signal,
   });
   if (!response.ok) throw new LlmError(response.status, (await response.text().catch(() => "")).slice(0, 300));
-  const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
-  return data.choices?.[0]?.message?.content ?? "";
+  const data = (await response.json()) as { choices?: { message?: { content?: string }; finish_reason?: string }[] };
+  const choice = data.choices?.[0];
+  const text = choice?.message?.content ?? "";
+  // A model that thinks first spends max_tokens on the thinking too. When that takes all of it, the answer is empty.
+  if (!text && choice?.finish_reason === "length")
+    throw new LlmError(502, "The model used its whole token budget before it wrote an answer.");
+  return text;
 }
 
 /**
