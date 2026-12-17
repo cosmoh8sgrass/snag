@@ -210,6 +210,8 @@ a:hover {
 }
 
 .trail {
+  /* The stage is a flex column, and a scrolling row would otherwise be squeezed to nothing. */
+  flex: none;
   display: flex;
   gap: 6px;
   padding: 14px 28px 0;
@@ -344,6 +346,7 @@ a:hover {
 /* ---------- Ask bar ---------- */
 
 .ask {
+  flex: none;
   position: sticky;
   bottom: 0;
   padding: 12px 28px 18px;
@@ -498,16 +501,29 @@ a:hover {
 }
 
 .bars figcaption {
-  margin-bottom: 12px;
+  margin-bottom: 8px;
   font-weight: 650;
+}
+
+/* One grid for all rows, so every track ends at the same place whatever the value's width. */
+.bars,
+.checkBars {
+  display: grid;
+  grid-template-columns: minmax(90px, 220px) minmax(0, 1fr) auto;
+  column-gap: 12px;
+}
+
+.bars figcaption,
+.bar,
+.checkBars > div {
+  grid-column: 1 / -1;
 }
 
 .bar,
 .checkBars > div {
   display: grid;
-  grid-template-columns: minmax(90px, 220px) minmax(0, 1fr) auto;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 12px;
   padding: 4px 0;
   font-size: 13.5px;
 }
@@ -541,6 +557,7 @@ a:hover {
 .barValue,
 .checkBars b {
   font: 600 13px var(--mono);
+  text-align: right;
 }
 
 /* ---------- Game cards ---------- */

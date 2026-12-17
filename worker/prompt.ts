@@ -1,5 +1,5 @@
 import { generateSystemPrompt, type LibrarySpec } from "@openuidev/lang-core";
-import type { Game, ScreenRequest } from "../shared/types";
+import type { Game, PriceHistory, ScreenRequest } from "../shared/types";
 import spec from "../src/generated/spec.json";
 import type { ChatMessage } from "./llm";
 import { TOOL_SPECS } from "./tools";
@@ -14,7 +14,7 @@ const RULES = [
   "Use only app ids that appear in the shopper's wishlist table. For any other game, write a Query to find_deals and show its rows in a DealGrid.",
   'For "what should I buy with X": declare $budget = X and answer with BudgetPlanner($budget, [8 to 12 picks, best first]). Rank by how well the game is reviewed, how deep the discount is, and how high it sits on the wishlist.',
   "For a list the shopper may want to narrow (genre, price cap, co-op): declare $variables, bind them to Slider or Chips inside Controls, and pass them to a find_deals Query whose rows feed a DealGrid.",
-  'For "is it worth it" or "should I wait": Verdict, then PriceCheck, then Quotes fed by one player_voices Query.',
+  'For "is it worth it" or "should I wait": Verdict, then PriceCheck, then Quotes fed by one player_voices Query. When a price record is given, the call must agree with it: buy at or near the record low, wait when it was clearly cheaper within the last year or so.',
   "For a comparison: Compare with CompareRow items for what only a player would know, then a Verdict for your pick.",
   "For questions about the whole wishlist: a wishlist Query, Stats computed with @Count, @Sum, @Filter, and a DealGrid of @Sort or @Filter of its rows.",
   "Titles state the answer. Be specific and plain. No hype, no exclamation marks.",
@@ -83,6 +83,7 @@ export function buildMessages(
   total: number,
   currencyHint: string,
   saleEnds: number | null,
+  records: PriceHistory[],
 ): ChatMessage[] {
   // On-sale games first: with a long wishlist the full-price tail is what gets cut.
   const ranked = games.map((game, i) => ({ game, rank: i + 1 }));
@@ -97,6 +98,14 @@ export function buildMessages(
     "Wishlist: " + total + " games, " + shown.length + " shown. Columns: wishlist rank | app id | name | price now | discount | reviews | tags | deck.",
     ...shown.map((r) => row(r.game, r.rank)),
     request.plan.length ? "Already in their haul (app ids): " + request.plan.join(", ") + "." : "",
+    ...records
+      .filter((r) => r.lowestUsd !== null && r.steamUsd !== null)
+      .map(
+        (r) =>
+          "Price record for app " + r.appId + " (US dollars, all stores): Steam today " + r.steamUsd +
+          ", lowest ever " + r.lowestUsd +
+          (r.lowestDate ? " on " + new Date(r.lowestDate * 1000).toISOString().slice(0, 10) : "") + ".",
+      ),
   ].filter(Boolean);
   const messages: ChatMessage[] = [
     { role: "system", content: SYSTEM_PROMPT },

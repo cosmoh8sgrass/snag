@@ -2,7 +2,8 @@ import type { Health, ScreenRequest } from "../shared/types";
 import type { Env } from "./env";
 import { LlmError, streamText } from "./llm";
 import { MonidError } from "./monid";
-import { overviewScreen, planScreen } from "./planner";
+import { priceHistory } from "./cheapshark";
+import { findGames, overviewScreen, planScreen } from "./planner";
 import { buildMessages } from "./prompt";
 import { getGames, SteamError } from "./steam";
 import { loadWishlist, openSession, runTool, ToolError, type Shopper } from "./tools";
@@ -90,21 +91,28 @@ async function screen(request: Request, env: Env): Promise<Response> {
 
   // The home screen is the same for everyone with this wishlist, so it never needs a model.
   if (!question) return new Response(trickle(overviewScreen(games)), { headers: streamHeaders("planner") });
-  if (!env.LLM_API_KEY)
-    return new Response(trickle(planScreen(input, games)), {
-      headers: streamHeaders("planner", "No model key is configured, so the built-in planner answered."),
-    });
+
+  // A call on a named game should rest on its price record, not only on today's discount.
+  const records = (
+    await Promise.all(
+      findGames(question, games)
+        .slice(0, 2)
+        .map((game) => priceHistory(game.appId).catch(() => null)),
+    )
+  ).filter((r) => !!r);
+  const planned = (notice: string) =>
+    new Response(trickle(planScreen(input, games, records)), { headers: streamHeaders("planner", notice) });
+
+  if (!env.LLM_API_KEY) return planned("No model key is configured, so the built-in planner answered.");
   if (!(await allow(request, "screen", 40, 3600)))
-    return new Response(trickle(planScreen(input, games)), {
-      headers: streamHeaders("planner", "You have asked a lot this hour, so the built-in planner answered."),
-    });
+    return planned("You have asked a lot this hour, so the built-in planner answered.");
 
   const sample = games.find((g) => g.priced)?.priceText ?? "$9.99";
   const ends = games.map((g) => g.saleEnds).filter((t): t is number => !!t).sort()[0] ?? null;
   try {
     const stream = await streamText(
       env,
-      buildMessages(input, games, total, sample, ends),
+      buildMessages(input, games, total, sample, ends, records),
       AbortSignal.any([request.signal, AbortSignal.timeout(90_000)]),
     );
     return new Response(stream, { headers: streamHeaders("model") });
@@ -114,7 +122,7 @@ async function screen(request: Request, env: Env): Promise<Response> {
         ? "The model's free quota is used up for now, so the built-in planner answered."
         : "The model did not answer, so the built-in planner answered.";
     console.error("screen: model call failed", error instanceof LlmError ? error.status : "", String(error));
-    return new Response(trickle(planScreen(input, games)), { headers: streamHeaders("planner", reason) });
+    return planned(reason);
   }
 }
 

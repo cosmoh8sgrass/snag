@@ -202,12 +202,19 @@ export type DealQuery = {
   limit?: number;
 };
 
+// Steam's own review sort puts a game with twelve perfect reviews first, so "reviews" is ranked here.
 const SORTS: Record<NonNullable<DealQuery["sort"]>, string> = {
   popular: "",
-  reviews: "Reviews_DESC",
+  reviews: "",
   discount: "",
   price: "Price_ASC",
 };
+
+/** Share of positive reviews, weighted by how many players stand behind it. 0 to 1. */
+export function reviewScore(game: Pick<Game, "reviewPct" | "reviewCount">): number {
+  if (game.reviewPct === null) return 0;
+  return (game.reviewPct / 100) * Math.min(Math.log10(game.reviewCount + 1) / 4, 1);
+}
 
 /** Games on sale right now. Steam's search page is the only keyless source that filters by price. */
 export async function findDeals(query: DealQuery, cc: string): Promise<Game[]> {
@@ -220,7 +227,7 @@ export async function findDeals(query: DealQuery, cc: string): Promise<Game[]> {
     cc,
     l: "english",
     start: "0",
-    count: "60",
+    count: query.sort === "reviews" ? "100" : "60",
   });
   if (query.term?.trim()) params.set("term", query.term.trim().slice(0, 80));
   if (query.maxPrice && query.maxPrice > 0) params.set("maxprice", String(Math.ceil(query.maxPrice)));
@@ -243,5 +250,6 @@ export async function findDeals(query: DealQuery, cc: string): Promise<Game[]> {
   if (query.minDiscount) games = games.filter((g) => g.discount >= query.minDiscount!);
   if (query.minReview) games = games.filter((g) => (g.reviewPct ?? 0) >= query.minReview!);
   if (query.sort === "discount") games.sort((a, b) => b.discount - a.discount);
+  if (query.sort === "reviews") games.sort((a, b) => reviewScore(b) - reviewScore(a));
   return games.slice(0, limit);
 }

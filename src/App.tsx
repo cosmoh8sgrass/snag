@@ -37,9 +37,25 @@ const REGIONS: [string, string][] = [
 
 /** Tools that cost nothing still get a receipt line, so the shopper sees where every number came from. */
 const FREE_SOURCES: Record<string, { label: string; provider: string }> = {
-  wishlist: { label: "Wishlist with live prices", provider: "Steam" },
   find_deals: { label: "Sale search", provider: "Steam" },
   price_history: { label: "Lowest recorded price", provider: "CheapShark" },
+};
+
+/** Every screen is built on this fetch, whether or not the screen itself asks for it again. */
+const BASE_RECEIPT: Receipt = {
+  label: "Wishlist and live prices",
+  provider: "Steam",
+  endpoint: "wishlist",
+  usd: 0,
+  cached: false,
+};
+
+const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+
+/** The budget a finished screen declares, e.g. when the shopper asked "what can I get for 500". */
+const declaredBudget = (program: string) => {
+  const match = program.match(/^\$budget\s*=\s*(\d+(?:\.\d+)?)\s*$/m);
+  return match ? Number(match[1]) : null;
 };
 
 const saved = <T,>(key: string, fallback: T): T => {
@@ -117,6 +133,7 @@ export function App() {
       const controller = new AbortController();
       stream.current = controller;
       const id = nextId.current++;
+      let written = "";
       const screen: Screen = {
         id,
         question,
@@ -144,10 +161,15 @@ export function App() {
                 ? { question: from.question, program: from.program, state: from.state }
                 : undefined,
           },
-          (program) => patch(id, { program }),
+          (program) => {
+            written = program;
+            patch(id, { program });
+          },
           controller.signal,
         );
         patch(id, { streaming: false, ...meta });
+        const asked = declaredBudget(written);
+        if (asked !== null && asked > 0) setBudget(asked);
       } catch (error) {
         if (controller.signal.aborted) return patch(id, { streaming: false });
         patch(id, { streaming: false, error: error instanceof Error ? error.message : "Try again." });
@@ -167,6 +189,7 @@ export function App() {
         setSession(next);
         save("profile", profile);
         save("cc", next.cc);
+        save("open", true);
         const key = next.profile.steamId + "." + next.cc;
         const startBudget = saved<number>("budget." + key, 0) || defaultBudget(next);
         setBudget(startBudget);
@@ -182,6 +205,14 @@ export function App() {
     },
     [ask, store],
   );
+
+  // A reload lands back on the wishlist that was open, not on the welcome screen.
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current || !saved("open", false)) return;
+    restored.current = true;
+    void open(saved<string | null>("profile", null), saved<string | null>("cc", null));
+  }, [open]);
 
   useEffect(() => {
     if (!session) return;
@@ -251,6 +282,15 @@ export function App() {
     [ask, haul],
   );
 
+  if ((!session || !haul) && opening && restored.current)
+    return (
+      <div className="onboard">
+        <div className="thinking" role="status">
+          <span />
+          Opening your wishlist…
+        </div>
+      </div>
+    );
   if (!session || !haul)
     return (
       <Onboarding
@@ -282,7 +322,9 @@ export function App() {
           <label className="region">
             <span className="visuallyHidden">Store region</span>
             <select value={session.cc} disabled={opening} onChange={(e) => open(saved<string | null>("profile", null), e.target.value)}>
-              {!REGIONS.some(([code]) => code === session.cc) && <option value={session.cc}>{session.cc}</option>}
+              {!REGIONS.some(([code]) => code === session.cc) && (
+                <option value={session.cc}>{regionNames.of(session.cc) ?? session.cc}</option>
+              )}
               {REGIONS.map(([code, name]) => (
                 <option key={code} value={code}>
                   {name}
@@ -295,6 +337,7 @@ export function App() {
             className="who"
             onClick={() => {
               stream.current?.abort();
+              save("open", false);
               setSession(null);
             }}
             title="Switch wishlist"
@@ -335,8 +378,13 @@ export function App() {
                     isStreaming={screen.streaming}
                     toolProvider={toolProvider}
                     onAction={onAction}
-                    initialState={screen.state}
-                    onStateUpdate={(state) => patch(screen.id, { state })}
+                    // One budget everywhere: the rail's number is what every screen's $budget starts from.
+                    initialState={screen.streaming ? screen.state : { ...screen.state, $budget: budget }}
+                    onStateUpdate={(state) => {
+                      patch(screen.id, { state });
+                      if (typeof state.$budget === "number" && state.$budget !== budgetRef.current)
+                        setBudget(state.$budget);
+                    }}
                   />
                 )}
                 <footer className="screenFoot">
@@ -426,9 +474,9 @@ export function App() {
 
             <h2 className="second">Data receipt</h2>
             <p className="paperNote">Where this screen's numbers came from, and what they cost.</p>
-            {screen && screen.receipts.length > 0 ? (
+            {screen && (
               <ul className="lines">
-                {screen.receipts.map((r) => (
+                {[BASE_RECEIPT, ...screen.receipts].map((r) => (
                   <li key={r.label}>
                     <span>
                       {r.label}
@@ -442,8 +490,6 @@ export function App() {
                   </li>
                 ))}
               </ul>
-            ) : (
-              <p className="paperEmpty">No lookups yet.</p>
             )}
             <dl className="totals">
               <div>
