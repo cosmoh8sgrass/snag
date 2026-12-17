@@ -100,6 +100,26 @@ function toThread(post: RedditPost, names: string[]): Thread | undefined {
   };
 }
 
+/**
+ * The thread to open first is one that asks the shopper's own question and drew many answers.
+ * Search relevance alone often puts a long personal review with few replies on top.
+ */
+export function bestFirst(threads: Thread[], topic: string): Thread[] {
+  const wanted = plain(topic).split(" ").filter((word) => word.length >= 4);
+  const score = (thread: Thread) => {
+    const title = plain(thread.title);
+    return (
+      (wanted.some((word) => title.includes(word)) ? 2 : 0) +
+      (thread.title.includes("?") ? 1 : 0) +
+      Math.min(Math.log10(thread.replies + 1), 2.5)
+    );
+  };
+  return threads
+    .map((thread, index) => ({ thread, index, score: score(thread) }))
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map((entry) => entry.thread);
+}
+
 /** Reddit threads about a game, found through Monid's ScrapeCreators search. */
 export async function playerVoices(
   env: Env,
@@ -110,7 +130,7 @@ export async function playerVoices(
   const names = spokenNames(game.slice(0, 120));
   const name = names[0];
   const query = ('"' + name + '" ' + topic).trim().slice(0, 160);
-  const { value, hit } = await cached("threads-v1-" + query.toLowerCase(), 21600, async () => {
+  const { value, hit } = await cached("threads-v2-" + query.toLowerCase(), 21600, async () => {
     const { output, usd } = await run(env, {
       ...SEARCH,
       input: { queryParams: { query, filter: "posts", sort: "relevance", timeframe: "year" } },
@@ -118,9 +138,9 @@ export async function playerVoices(
     });
     const posts = (output as { posts?: RedditPost[] } | null)?.posts ?? [];
     const threads = posts.map((post) => toThread(post, names)).filter((thread) => !!thread);
-    // Search already ranks by relevance; a thread nobody answered has nothing to quote.
+    // A thread nobody answered has nothing to quote.
     const answered = threads.filter((thread) => thread.replies >= 5);
-    return { rows: (answered.length ? answered : threads).slice(0, 4), usd };
+    return { rows: bestFirst(answered.length ? answered : threads, topic).slice(0, 4), usd };
   });
   return {
     rows: value.rows,
@@ -171,8 +191,8 @@ export async function threadAnswers(
     const rows = (page?.comments ?? [])
       .filter((comment) => (comment.depth ?? 0) === 0 && comment.link && comment.content_html)
       .map((comment) => ({ comment, text: htmlToText(comment.content_html!) }))
-      // A one-word reply is not an opinion anyone can weigh.
-      .filter(({ text }) => text.length >= 45 && !/^\[(deleted|removed)\]$/i.test(text))
+      // A one-word reply or a bare link is not an opinion anyone can weigh.
+      .filter(({ text }) => text.length >= 45 && !/^(https?:\/\/|\[(deleted|removed)\]$)/i.test(text))
       .slice(0, 8)
       .map(
         ({ comment, text }): Voice => ({

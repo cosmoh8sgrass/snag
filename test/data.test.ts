@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Game } from "../shared/types.ts";
+import type { Game, Thread } from "../shared/types.ts";
 import { formatMoney } from "../src/lib/format.ts";
-import { htmlToText, spokenNames } from "../worker/monid.ts";
+import { bestFirst, htmlToText, spokenNames } from "../worker/monid.ts";
 import { moneyFrom, reviewScore } from "../worker/steam.ts";
 
 const priced = (priceText: string) => [{ priced: true, priceText } as Game];
@@ -48,4 +48,28 @@ test("comment HTML becomes plain text", () => {
     "It's great & cheap. Buy it > wait.",
   );
   assert.equal(htmlToText("<p>caf&#xe9; &quot;ok&quot;&nbsp;now</p>"), 'café "ok" now');
+});
+
+const thread = (title: string, replies: number): Thread => ({
+  title,
+  replies,
+  url: "https://www.reddit.com/r/x/comments/1/" + replies + "/",
+  source: "r/x",
+  author: "u/x",
+  score: 0,
+  text: "",
+});
+
+test("the thread opened first asks the shopper's question and has many answers", () => {
+  const ranked = bestFirst(
+    [
+      thread("After 20 hours, here is my honest review of Hades II", 21),
+      thread("Is Hades II worth it?", 160),
+      thread("Hades II is worth every cent", 8),
+      thread("Hades II fan art", 900),
+    ],
+    "worth it",
+  );
+  assert.equal(ranked[0].title, "Is Hades II worth it?");
+  assert.equal(ranked.at(-1)?.title, "After 20 hours, here is my honest review of Hades II");
 });

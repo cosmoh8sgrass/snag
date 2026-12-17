@@ -376,9 +376,18 @@ export function App() {
                     </button>
                   </div>
                 ) : !screen.program ? (
-                  <div className="thinking" role="status">
-                    <span />
-                    Building your screen…
+                  <div className="drafting" role="status" aria-label="Building your screen">
+                    <div className="bone title" />
+                    <div className="bone wide" />
+                    <div className="draftRow">
+                      <div className="bone tall" />
+                      <div className="bone tall" />
+                      <div className="bone tall" />
+                    </div>
+                    <p>
+                      <span />
+                      Building your screen…
+                    </p>
                   </div>
                 ) : (
                   <Renderer
@@ -503,7 +512,7 @@ export function App() {
             <dl className="totals">
               <div>
                 <dt>This screen</dt>
-                <dd>{usd(paid)}</dd>
+                <dd>{paid > 0 ? usd(paid) : "free"}</dd>
               </div>
             </dl>
           </div>
