@@ -34,7 +34,7 @@
     "wrangler": "^4.175.0"
   },
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=22.18.0"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
