@@ -53,7 +53,7 @@ const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").t
 
 const clip = (text: string, max: number) => (text.length > max ? text.slice(0, max - 1).trimEnd() + "…" : text);
 
-type RedditPost = {
+export type RedditPost = {
   title?: string | null;
   selftext?: string | null;
   author?: string | null;
@@ -65,16 +65,35 @@ type RedditPost = {
   over_18?: boolean | null;
 };
 
+const squash = (text: string) => plain(text).replace(/ /g, "");
+const GAMING_SUB = /gam(e|ing|er)|steam|playstation|ps[45]|xbox|nintendo|trophies/i;
+const GAMING_WORD = /\b(games?|gaming|gameplay|playthrough|dlc|steam|ps[45]|xbox|co-?op|multiplayer)\b/i;
+
+/**
+ * Stray, Control and Prey are everyday words too, so a title can name the game and be about a
+ * kitten. A thread counts when it sits in the game's own subreddit or a gaming one, or talks about a game.
+ */
+function talksAboutGames(post: RedditPost, subreddit: string, names: string[]): boolean {
+  const sub = squash(subreddit);
+  return (
+    (sub.length >= 4 && names.some((name) => squash(name).includes(sub))) ||
+    GAMING_SUB.test(subreddit) ||
+    GAMING_WORD.test((post.title ?? "") + " " + (post.selftext ?? ""))
+  );
+}
+
 function toThread(post: RedditPost, names: string[], game: string, topic: string): Thread | undefined {
   const title = post.title?.trim();
   // Site-wide search drifts off topic, so a thread counts only when its title names the game.
   if (!title || post.over_18 || !names.some((name) => (" " + plain(title) + " ").includes(" " + plain(name) + " "))) return;
   const path = post.permalink ?? post.url?.replace(/^https?:\/\/[^/]+/, "") ?? "";
   if (!/^\/r\/[A-Za-z0-9_]{2,21}\/comments\/[a-z0-9]+\//.test(path)) return;
+  const subreddit = post.subreddit ?? path.split("/")[2];
+  if (!talksAboutGames(post, subreddit, names)) return;
   return {
     title,
     url: "https://www.reddit.com" + path,
-    source: "r/" + (post.subreddit ?? path.split("/")[2]),
+    source: "r/" + subreddit,
     author: "u/" + (post.author ?? "[deleted]"),
     score: post.score ?? 0,
     replies: post.num_comments ?? 0,
@@ -104,6 +123,15 @@ export function bestFirst(threads: Thread[], topic: string): Thread[] {
     .map((entry) => entry.thread);
 }
 
+/** The threads worth showing out of one page of search results. */
+export function gameThreads(posts: RedditPost[], game: string, topic: string): Thread[] {
+  const names = spokenNames(game);
+  const threads = posts.map((post) => toThread(post, names, names[0], topic)).filter((thread) => !!thread);
+  // A thread nobody answered has nothing to quote.
+  const answered = threads.filter((thread) => thread.replies >= 5);
+  return bestFirst(answered.length ? answered : threads, topic).slice(0, 4);
+}
+
 /** Reddit threads about a game, found through Monid's ScrapeCreators search. */
 export async function playerVoices(
   env: Env,
@@ -111,20 +139,16 @@ export async function playerVoices(
   topic: string,
 ): Promise<{ rows: Thread[]; receipts: Receipt[]; notice?: string }> {
   if (!env.MONID_API_KEY) return { rows: [], receipts: [], notice: NO_KEY };
-  const names = spokenNames(game.slice(0, 120));
-  const name = names[0];
+  const name = spokenNames(game.slice(0, 120))[0];
   const query = ('"' + name + '" ' + topic).trim().slice(0, 160);
-  const { value, hit } = await cached("threads-v3-" + query.toLowerCase(), 21600, async () => {
+  const { value, hit } = await cached("threads-v4-" + query.toLowerCase(), 21600, async () => {
     const { output, usd } = await run(env, {
       ...SEARCH,
       input: { queryParams: { query, filter: "posts", sort: "relevance", timeframe: "year" } },
       maxCost: 0.004,
     });
     const posts = (output as { posts?: RedditPost[] } | null)?.posts ?? [];
-    const threads = posts.map((post) => toThread(post, names, name, topic)).filter((thread) => !!thread);
-    // A thread nobody answered has nothing to quote.
-    const answered = threads.filter((thread) => thread.replies >= 5);
-    return { rows: bestFirst(answered.length ? answered : threads, topic).slice(0, 4), usd };
+    return { rows: gameThreads(posts, game.slice(0, 120), topic), usd };
   });
   return {
     rows: value.rows,

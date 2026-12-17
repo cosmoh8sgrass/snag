@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Game, Thread } from "../shared/types.ts";
 import { formatMoney } from "../src/lib/format.ts";
-import { bestFirst, htmlToText, playerAnswers } from "../worker/monid.ts";
+import { bestFirst, gameThreads, htmlToText, playerAnswers } from "../worker/monid.ts";
 import { spokenNames } from "../worker/names.ts";
 import { moneyFrom, reviewScore } from "../worker/steam.ts";
 
@@ -105,4 +105,42 @@ test("a moderator bot's notice is not a player's answer", () => {
     "Is it worth it?",
   );
   assert.deepEqual(answers.map((voice) => voice.author), ["u/some_player"]);
+});
+
+test("a thread that uses the game's name as an everyday word is not about the game", () => {
+  // From a real search for "Stray" worth it. Reddit returned guitars and kittens next to the game.
+  const posts = [
+    {
+      title: "is this stray legit? if so, is it worth it to trade?",
+      subreddit: "Guitar",
+      selftext: "is this strat legit? if so, is it worth it to trade in my epiphone standard for it? i think so but i'm not sure.",
+      num_comments: 80,
+      permalink: "/r/Guitar/comments/1r117q0/is_this_stray_legit_if_so_is_it_worth_it_to_trade/",
+    },
+    {
+      title: "Stray kitten scratch, do I really need to spend my entire years pay on rabies shots just to be cautious?",
+      subreddit: "whatdoIdo",
+      selftext: "Me and my partner were walking the Myrtle beach boardwalk when we saw a young stray kitten",
+      num_comments: 206,
+      permalink: "/r/whatdoIdo/comments/1y81b01/stray_kitten_scratch_do_i_really_need_to_spend_my/",
+    },
+    {
+      title: "Does stray ever go on sale?",
+      subreddit: "stray",
+      selftext: "A streamer has made me want to play it but it's a little out my price range",
+      num_comments: 20,
+      permalink: "/r/stray/comments/1v5r5x5/does_stray_ever_go_on_sale/",
+    },
+    {
+      title: "Stray—An absolutely charming game with a few annoyances",
+      subreddit: "patientgamers",
+      selftext: "Like I said in the title, Stray is charming. You play as a cat in a postapocalyptic world.",
+      num_comments: 39,
+      permalink: "/r/patientgamers/comments/1vcbu0n/strayan_absolutely_charming_game_with_a_few/",
+    },
+  ];
+  assert.deepEqual(
+    gameThreads(posts, "Stray", "worth it").map((thread) => thread.source),
+    ["r/stray", "r/patientgamers"],
+  );
 });
