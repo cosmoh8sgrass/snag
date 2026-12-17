@@ -19,10 +19,12 @@
   --display: "Bricolage Grotesque Variable", "Segoe UI", system-ui, sans-serif;
   --mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Mono", Consolas, monospace;
   color-scheme: dark;
+  scrollbar-color: var(--line) transparent;
 }
 
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
 }
 
 html,
@@ -901,6 +903,10 @@ input[type="range"] {
   gap: 12px;
   min-width: 0;
   cursor: pointer;
+}
+
+.plannerLines li.out label {
+  cursor: default;
 }
 
 .plannerLines input[type="checkbox"] {

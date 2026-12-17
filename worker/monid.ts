@@ -159,6 +159,8 @@ export function htmlToText(html: string): string {
       const point = code[1].toLowerCase() === "x" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
       return Number.isFinite(point) && point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : " ";
     })
+    // A pasted address is noise inside a quote; the thread itself is one tap away.
+    .replace(/https?:\/\/\S+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -180,7 +182,7 @@ export async function threadAnswers(
 ): Promise<{ rows: Voice[]; receipts: Receipt[]; notice?: string }> {
   if (!env.MONID_API_KEY) return { rows: [], receipts: [], notice: NO_KEY };
   if (!THREAD_URL.test(url)) throw new MonidError("That is not a Reddit thread link.");
-  const { value, hit } = await cached("answers-v1-" + url.toLowerCase(), 21600, async () => {
+  const { value, hit } = await cached("answers-v2-" + url.toLowerCase(), 21600, async () => {
     const { output, usd } = await run(env, {
       ...POST,
       input: { queryParams: { url, limit: 30 } },
@@ -191,8 +193,8 @@ export async function threadAnswers(
     const rows = (page?.comments ?? [])
       .filter((comment) => (comment.depth ?? 0) === 0 && comment.link && comment.content_html)
       .map((comment) => ({ comment, text: htmlToText(comment.content_html!) }))
-      // A one-word reply or a bare link is not an opinion anyone can weigh.
-      .filter(({ text }) => text.length >= 45 && !/^(https?:\/\/|\[(deleted|removed)\]$)/i.test(text))
+      // A one-word reply is not an opinion anyone can weigh.
+      .filter(({ text }) => text.length >= 45 && !/^\[(deleted|removed)\]$/i.test(text))
       .slice(0, 8)
       .map(
         ({ comment, text }): Voice => ({

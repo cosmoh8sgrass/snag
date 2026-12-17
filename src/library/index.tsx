@@ -232,7 +232,9 @@ const BudgetPlanner = defineComponent({
                 <label>
                   <input
                     type="checkbox"
-                    checked={!off}
+                    // A ticked box on a game the budget cannot reach would read as "you are buying this".
+                    checked={fits}
+                    disabled={!fits && !off}
                     onChange={() =>
                       setSkipped((list) =>
                         off ? list.filter((id) => id !== game.appId) : [...list, game.appId],
@@ -429,7 +431,9 @@ const PriceCheck = defineComponent({
     if (!history || history.steamUsd === null || history.lowestUsd === null)
       return <div className="priceCheck bone" />;
     const usd = (value: number) => "$" + value.toFixed(2);
-    const share = Math.min(history.lowestUsd / Math.max(history.steamUsd, 0.01), 1) * 100;
+    // A new record low is below the old one, so neither price can be assumed to be the longer bar.
+    const top = Math.max(history.steamUsd, history.lowestUsd, 0.01);
+    const share = (value: number) => (value / top) * 100 + "%";
     return (
       <section className={"priceCheck " + (history.atLowest ? "low" : "high")}>
         <h3>
@@ -441,14 +445,14 @@ const PriceCheck = defineComponent({
           <div>
             <span>Steam today (US)</span>
             <span className="barTrack">
-              <span className="barFill" style={{ width: "100%" }} />
+              <span className="barFill" style={{ width: share(history.steamUsd) }} />
             </span>
             <b>{usd(history.steamUsd)}</b>
           </div>
           <div>
             <span>Lowest on record{history.lowestDate ? ", " + shortDate(history.lowestDate) : ""}</span>
             <span className="barTrack">
-              <span className="barFill alt" style={{ width: share + "%" }} />
+              <span className="barFill alt" style={{ width: share(history.lowestUsd) }} />
             </span>
             <b>{usd(history.lowestUsd)}</b>
           </div>

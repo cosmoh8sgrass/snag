@@ -50,6 +50,16 @@ test("comment HTML becomes plain text", () => {
   assert.equal(htmlToText("<p>caf&#xe9; &quot;ok&quot;&nbsp;now</p>"), 'café "ok" now');
 });
 
+test("a pasted web address is left out of a quote", () => {
+  assert.equal(
+    htmlToText(
+      '<p><a href="https://example.com/reviews/?platform=switch">https://example.com/reviews/?platform=switch</a> its highly rated. You&#39;ll be fine.</p>',
+    ),
+    "its highly rated. You'll be fine.",
+  );
+  assert.equal(htmlToText("<p>https://example.com/a</p>"), "");
+});
+
 const thread = (title: string, replies: number): Thread => ({
   title,
   replies,
