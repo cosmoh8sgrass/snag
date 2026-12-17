@@ -231,13 +231,18 @@ export async function findDeals(query: DealQuery, cc: string): Promise<Game[]> {
   });
   if (query.term?.trim()) params.set("term", query.term.trim().slice(0, 80));
   if (query.maxPrice && query.maxPrice > 0) params.set("maxprice", String(Math.ceil(query.maxPrice)));
+  if (query.tag) {
+    const names = query.tag.split(",").map((name) => name.trim()).filter(Boolean).slice(0, 3);
+    const ids = await Promise.all(names.map(tagId));
+    const known = ids.filter((id) => id !== undefined);
+    if (known.length) params.set("tags", known.join(","));
+    // A tag Steam does not have still means something as a search word, which beats ignoring it.
+    const unknown = names.filter((_, i) => ids[i] === undefined);
+    if (unknown.length && !params.has("term")) params.set("term", unknown.join(" ").slice(0, 80));
+  }
   const sort = SORTS[query.sort ?? "popular"];
   if (sort) params.set("sort_by", sort);
   else if (!params.has("term")) params.set("filter", "topsellers");
-  if (query.tag) {
-    const id = await tagId(query.tag);
-    if (id) params.set("tags", String(id));
-  }
   const { value: ids } = await cached("search-v1-" + params.toString(), 600, async () => {
     const data = await getJson<{ results_html?: string }>(
       "https://store.steampowered.com/search/results/?" + params.toString(),

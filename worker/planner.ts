@@ -15,21 +15,18 @@ function score(game: Game, rank: number): number {
   return reviewScore(game) * 0.5 + (game.discount / 100) * 0.35 + wanted * 0.15;
 }
 
-/** One sentence from the two or three facts that set this game apart. */
+/** What kind of game it is, then the facts that set it apart. The discount is on the price tag already. */
 function reason(game: Game, rank = 99): string {
   const facts: string[] = [];
   if (rank < 3) facts.push("near the top of your wishlist");
   if (game.reviewPct !== null && game.reviewPct >= 95 && game.reviewCount >= 5000) facts.push("loved by almost everyone who played it");
   else if (game.reviewPct !== null && game.reviewPct >= 85) facts.push("very well reviewed");
-  if (game.discount >= 75) facts.push("one of the deepest cuts on your list");
-  else if (game.discount >= 50) facts.push("half price or better");
-  else if (game.discount > 0 && game.discount < 30) facts.push("only a small discount");
+  else if (game.reviewPct !== null && game.reviewPct < 70) facts.push("players are split on it");
   if (game.deck === "verified") facts.push("runs well on Steam Deck");
-  const kind = game.tags.slice(0, 2).join(" and ");
-  if (facts.length < 2 && kind) facts.push("tagged " + kind);
-  if (!facts.length) return "On your wishlist and on sale.";
-  const sentence = facts.slice(0, 3).join(", ");
-  return sentence[0].toUpperCase() + sentence.slice(1) + ".";
+  if (!facts.length) facts.push(game.discount >= 50 ? "half price or better" : "on sale now");
+  const sentence = facts.slice(0, 2).join(", ");
+  const kind = game.tags.slice(0, 2).join(", ");
+  return (kind ? kind + ". " : "") + sentence[0].toUpperCase() + sentence.slice(1) + ".";
 }
 
 const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();

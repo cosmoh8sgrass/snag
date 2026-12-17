@@ -28,7 +28,9 @@ export async function streamText(
       messages,
       stream: true,
       temperature: 0.3,
-      max_tokens: 2000,
+      max_tokens: 4000,
+      // Thinking models pause before the first token; a screen should start drawing quickly.
+      ...(env.LLM_REASONING_EFFORT ? { reasoning_effort: env.LLM_REASONING_EFFORT } : {}),
     }),
     signal,
   });

@@ -26,6 +26,7 @@ const gameRow = {
     reviewCount: { type: "number" },
     tags: { type: "array", items: { type: "string" } },
     year: { type: "number" },
+    deck: { type: "string", enum: ["verified", "playable", "unsupported", "unknown"], description: "Steam Deck status" },
   },
 };
 
@@ -48,7 +49,10 @@ export const TOOL_SPECS: ToolSpec[] = [
       properties: {
         term: { type: "string", description: "Words to search for. Leave out to browse top sellers." },
         maxPrice: { type: "number", description: "Price cap in the shopper's currency" },
-        tag: { type: "string", description: 'One Steam tag, such as "Co-op", "Roguelike", "Cozy", "Open World"' },
+        tag: {
+          type: "string",
+          description: 'One Steam tag such as "Co-op", "Roguelike", "Cozy", "Open World", or two joined by a comma to require both: "Cozy, Co-op"',
+        },
         minDiscount: { type: "number", description: "Minimum percent off" },
         minReview: { type: "number", description: "Minimum percent of positive reviews" },
         sort: { type: "string", enum: ["popular", "reviews", "discount", "price"] },
