@@ -83,7 +83,7 @@ Steam knows the price. It does not know whether a game is worth your evening. Fo
 - A verdict costs about $0.002 the first time. Results are cached for 6 hours, so the next shopper who asks about the same game pays nothing.
 - The answers are then summed up for the shopper's question: up to three reasons to buy and three to wait. A point is kept only if it names a comment that exists, so every point links to its source. The summary loads after the comments, so they never wait on it.
 - A subreddit bot's pinned notice is dropped. It is not a player talking.
-- Threads are kept only if the title names the game as whole words. A search for Silksong does not return Hollow Knight threads. A thread that asks the shopper's question and has plenty of replies is opened first.
+- Threads are kept only if the title names the game as whole words. A search for Silksong does not return Hollow Knight threads. A name like Stray is also an everyday word, so the thread must also sit in the game's own subreddit or a gaming one, or talk about a game. A thread that asks the shopper's question and has plenty of replies is opened first.
 - Every screen has a **data receipt**: each source, the endpoint, and the cost down to a thousandth of a cent. The amount comes from Monid's own `billing.reportedCost`, not from a guess.
 - Without a Monid key the rest of the app works and the quotes block says what is missing.
 
