@@ -12,7 +12,7 @@ Built by cosmo for [Burn The Chat](https://www.burnthechat.com), the OpenUI buil
 
 | You ask | You get |
 | --- | --- |
-| What should I buy with $60? | A budget planner. Drag the budget and the picks refit on the spot. Pin a must-have and the rest is refit around it for the best value. One tap adds them to your haul. |
+| What should I buy with $60? | A budget planner. Drag the budget and the picks refit on the spot. Pin a must-have and the rest is refit around it for the best value. One tap adds them to your haul, or makes them your haul when it already holds other games. Anything that takes games out can be undone. |
 | Is this game worth it, or should I wait? | A buy, wait or skip verdict, today's price against the lowest price on record, and what players said: reasons to buy and reasons to wait, each linked to the Reddit comment it comes from. Works for any game on Steam, not only your wishlist. |
 | Check my haul | What each game adds, the total against your budget, a rough playtime, games of the same kind flagged, and swaps you apply with one tap. |
 | Pick a gift for a friend | Their wishlist at your prices. Paste their profile, set a budget, and switch between everything, on sale, games you both want and co-op games. A sample friend is built in. |

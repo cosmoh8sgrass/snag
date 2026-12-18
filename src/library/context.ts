@@ -86,6 +86,8 @@ export type Haul = {
   taste: Taste | null;
   togglePlan: (appId: number) => void;
   addToPlan: (appIds: number[]) => void;
+  /** Makes these games the whole haul. The shopper can take it back. */
+  replacePlan: (appIds: number[]) => void;
   /** Takes one game out of the haul and puts others in its place. */
   swap: (drop: number, add: number[]) => void;
   tool: <T>(name: string, args: Record<string, unknown>) => Promise<T & { receipts?: Receipt[] }>;

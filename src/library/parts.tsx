@@ -1,10 +1,19 @@
 import type { ReactNode } from "react";
+import { likedTag } from "../../shared/haul";
 import type { Game } from "../../shared/types";
 import { compactCount } from "../lib/format";
 import { useHaul } from "./context";
 
-export function Icon({ name, size = 16 }: { name: "plus" | "check" | "out" | "arrow" | "pin" | "swap"; size?: number }) {
+export function Icon({
+  name,
+  size = 16,
+}: {
+  name: "plus" | "check" | "out" | "arrow" | "pin" | "swap" | "heart" | "receipt";
+  size?: number;
+}) {
   const paths = {
+    heart: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z",
+    receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6",
     plus: "M12 5v14M5 12h14",
     check: "M5 12.5l4.5 4.5L19 7.5",
     out: "M9 5h10v10M19 5L6 18",
@@ -45,12 +54,13 @@ export function ReviewChip({ game }: { game: Game }) {
   );
 }
 
-export function PriceTag({ game }: { game: Game }) {
+/** `bare` leaves the discount out, for a card that already shows it on the art. */
+export function PriceTag({ game, bare }: { game: Game; bare?: boolean }) {
   if (game.free) return <span className="price">Free</span>;
   if (!game.priced) return <span className="price muted">No price</span>;
   return (
     <span className="price">
-      {game.discount > 0 && <span className="off">-{game.discount}%</span>}
+      {game.discount > 0 && !bare && <span className="off">-{game.discount}%</span>}
       {game.discount > 0 && <s>{game.baseText}</s>}
       <strong>{game.priceText}</strong>
     </span>
@@ -74,29 +84,35 @@ export function PlanButton({ appId }: { appId: number }) {
 }
 
 export function GameCard({ game, badge, children }: { game: Game; badge?: string; children?: ReactNode }) {
+  const { taste, plan } = useHaul();
+  const liked = taste ? likedTag(game, taste.tags)?.tag : undefined;
+  // The tag the shopper asked for leads the row, so a glance says why this card is here.
+  const tags = [...(liked ? [liked] : []), ...game.tags.filter((tag) => tag !== liked)].slice(0, 3);
   return (
-    <article className="gameCard">
+    <article className={"gameCard" + (plan.includes(game.appId) ? " picked" : "")}>
       <a className="art" href={game.url} target="_blank" rel="noreferrer" aria-label={"Open " + game.name + " on Steam"}>
         {game.image && <img src={game.image} alt="" loading="lazy" />}
         {badge && <span className="badge">{badge}</span>}
+        {game.priced && game.discount > 0 && <span className="off">-{game.discount}%</span>}
       </a>
       <div className="cardBody">
         <h3>
-          <a href={game.url} target="_blank" rel="noreferrer">
+          <a href={game.url} target="_blank" rel="noreferrer" title={game.name}>
             {game.name}
           </a>
         </h3>
         <div className="meta">
           <ReviewChip game={game} />
-          {game.tags.slice(0, 2).map((tag) => (
-            <span className="tag" key={tag}>
+          {tags.map((tag) => (
+            <span className={"tag" + (tag === liked ? " liked" : "")} key={tag} title={tag === liked ? "In your taste" : undefined}>
+              {tag === liked && <Icon name="heart" size={11} />}
               {tag}
             </span>
           ))}
         </div>
         {children}
         <div className="cardFoot">
-          <PriceTag game={game} />
+          <PriceTag game={game} bare />
           <PlanButton appId={game.appId} />
         </div>
       </div>

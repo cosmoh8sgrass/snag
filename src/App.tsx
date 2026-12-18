@@ -1,5 +1,5 @@
 import { Renderer, type ActionEvent } from "@openuidev/react-lang";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { isBroad } from "../shared/haul";
 import type { Health, Receipt, Session, Taste } from "../shared/types";
 import { callTool, getGames, getHealth, openSession, streamScreen } from "./lib/api";
@@ -142,6 +142,18 @@ export function App() {
   budgetRef.current = budget;
   const planRef = useRef(plan);
   planRef.current = plan;
+  const [undo, setUndo] = useState<{ plan: number[]; text: string } | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const stageRef = useRef<HTMLElement>(null);
+  const trailRef = useRef<HTMLElement>(null);
+
+  // Anything that takes games out of the haul can be taken back for a few seconds.
+  const changePlan = useCallback((next: number[], text: string) => {
+    setUndo({ plan: planRef.current, text });
+    setPlan(next);
+    clearTimeout(undoTimer.current);
+    undoTimer.current = setTimeout(() => setUndo(null), 8000);
+  }, []);
 
   const store = useMemo(
     () => new GameStore((ids) => getGames(ids, sessionRef.current?.cc ?? "US")),
@@ -243,6 +255,7 @@ export function App() {
         setBudget(startBudget);
         budgetRef.current = startBudget;
         setPlan(saved<number[]>("plan." + next.profile.steamId, []));
+        setUndo(null);
         setScreens([]);
         void ask("");
       } catch (error) {
@@ -321,20 +334,37 @@ export function App() {
             plan,
             budget,
             taste,
-            togglePlan: (appId) =>
-              setPlan((list) => (list.includes(appId) ? list.filter((id) => id !== appId) : [...list, appId])),
+            togglePlan: (appId) => {
+              const list = planRef.current;
+              if (!list.includes(appId)) return setPlan([...list, appId]);
+              changePlan(list.filter((id) => id !== appId), "Removed " + (store.get(appId)?.name ?? "the game") + ".");
+            },
             addToPlan: (ids) => setPlan((list) => [...list, ...ids.filter((id) => !list.includes(id))]),
-            swap: (drop, add) =>
-              setPlan((list) => {
-                const fresh = add.filter((id) => !list.includes(id));
-                return list.includes(drop) ? list.flatMap((id) => (id === drop ? fresh : [id])) : [...list, ...fresh];
-              }),
+            replacePlan: (ids) =>
+              changePlan(ids, "Your haul is now " + (ids.length === 1 ? "this game." : "these " + ids.length + " games.")),
+            swap: (drop, add) => {
+              const list = planRef.current;
+              const fresh = add.filter((id) => !list.includes(id));
+              changePlan(
+                list.includes(drop) ? list.flatMap((id) => (id === drop ? fresh : [id])) : [...list, ...fresh],
+                "Swapped out " + (store.get(drop)?.name ?? "the game") + ".",
+              );
+            },
             tool,
             saleEnds: session.saleEnds,
           }
         : null,
-    [budget, plan, session, store, taste, tool],
+    [budget, changePlan, plan, session, store, taste, tool],
   );
+
+  // A new screen opens at its top, and its tab is brought into view in a long trail.
+  useEffect(() => {
+    stageRef.current?.scrollTo(0, 0);
+    window.scrollTo(0, 0);
+    const trail = trailRef.current;
+    const tab = trail?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (trail && tab) trail.scrollTo({ left: tab.offsetLeft - trail.offsetLeft - 28, behavior: "smooth" });
+  }, [activeId]);
 
   const saveTaste = (next: Taste | null) => {
     const changed = JSON.stringify(next) !== JSON.stringify(taste);
@@ -428,8 +458,8 @@ export function App() {
           </button>
         </header>
 
-        <main className="stage">
-          <nav className="trail" aria-label="Screens">
+        <main className="stage" ref={stageRef}>
+          <nav className="trail" aria-label="Screens" ref={trailRef}>
             {screens.map((s) => (
               <button type="button" key={s.id} aria-current={s.id === activeId} onClick={() => setActiveId(s.id)}>
                 {s.question || "Your sale"}
@@ -526,10 +556,20 @@ export function App() {
             starters={starters}
             onAsk={(question) => ask(question, screenRef.current)}
             onStop={() => stream.current?.abort()}
+            haulChip={
+              <button
+                type="button"
+                className="haulChip"
+                onClick={() => document.getElementById("haul")?.scrollIntoView({ behavior: "smooth" })}
+              >
+                <Icon name="receipt" size={14} />
+                {planGames.length ? planGames.length + " · " + formatMoney(spent, session.money) : "Your haul"}
+              </button>
+            }
           />
         </main>
 
-        <aside className="rail" aria-label="Your haul">
+        <aside className="rail" aria-label="Your haul" id="haul">
           <div className="paper">
             <h2>Your haul</h2>
             <label className="budgetLine">
@@ -547,6 +587,9 @@ export function App() {
                 {session.money.suffix}
               </span>
             </label>
+            <div className={"paperMeter" + (budget - spent < 0 ? " over" : "")} aria-hidden="true">
+              <span style={{ width: (budget > 0 ? Math.min(spent / budget, 1) * 100 : spent > 0 ? 100 : 0) + "%" }} />
+            </div>
             {planGames.length === 0 ? (
               <p className="paperEmpty">Nothing yet. Tap Add on any game.</p>
             ) : (
@@ -567,7 +610,10 @@ export function App() {
             <dl className="totals">
               <div>
                 <dt>Total</dt>
-                <dd>{formatMoney(spent, session.money)}</dd>
+                {/* The key restarts the flash, so a changed total catches the eye. */}
+                <dd className="bump" key={spent}>
+                  {formatMoney(spent, session.money)}
+                </dd>
               </div>
               <div>
                 <dt>Saved</dt>
@@ -583,7 +629,7 @@ export function App() {
                 <button type="button" className="check" disabled={!!screen?.streaming} onClick={() => ask("Check my haul")}>
                   Check my haul <Icon name="arrow" size={13} />
                 </button>
-                <button type="button" className="clear" onClick={() => setPlan([])}>
+                <button type="button" className="clear" onClick={() => changePlan([], "Haul cleared.")}>
                   Clear haul
                 </button>
               </div>
@@ -619,6 +665,20 @@ export function App() {
             onSave={saveTaste}
             onClose={() => setTasteOpen(false)}
           />
+        )}
+        {undo && (
+          <div className="toast" role="status">
+            <span>{undo.text}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setPlan(undo.plan);
+                setUndo(null);
+              }}
+            >
+              Undo
+            </button>
+          </div>
         )}
       </div>
     </HaulContext.Provider>
@@ -732,8 +792,25 @@ function TastePanel(props: {
   );
 }
 
-function AskBar(props: { busy: boolean; starters: string[]; onAsk: (q: string) => void; onStop: () => void }) {
+function AskBar(props: {
+  busy: boolean;
+  starters: string[];
+  onAsk: (q: string) => void;
+  onStop: () => void;
+  haulChip: ReactNode;
+}) {
   const [text, setText] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((event.target as HTMLElement | null)?.tagName ?? "");
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || typing) return;
+      event.preventDefault();
+      input.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const submit = (question: string) => {
     const trimmed = question.trim();
     if (!trimmed || props.busy) return;
@@ -743,6 +820,7 @@ function AskBar(props: { busy: boolean; starters: string[]; onAsk: (q: string) =
   return (
     <div className="ask">
       <div className="starters">
+        {props.haulChip}
         {props.starters.map((starter) => (
           <button type="button" key={starter} disabled={props.busy} onClick={() => submit(starter)}>
             {starter}
@@ -756,12 +834,19 @@ function AskBar(props: { busy: boolean; starters: string[]; onAsk: (q: string) =
         }}
       >
         <input
+          ref={input}
           value={text}
           onChange={(event) => setText(event.target.value)}
           placeholder="Ask about any game, your wishlist or the sale"
           aria-label="Ask about any game, your wishlist or the sale"
+          aria-keyshortcuts="/"
           maxLength={400}
         />
+        {!text && (
+          <kbd className="slash" aria-hidden="true">
+            /
+          </kbd>
+        )}
         {props.busy ? (
           <button type="button" className="primary" onClick={props.onStop}>
             Stop

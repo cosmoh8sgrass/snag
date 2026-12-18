@@ -1,4 +1,4 @@
-import { isBroad, kindOf, kindsOf, overlaps } from "../shared/haul.ts";
+import { isBroad, kindOf, kindsOf, likedTag, overlaps } from "../shared/haul.ts";
 import type { Game, PriceHistory, ScreenRequest, Taste } from "../shared/types.ts";
 import { findGames } from "./names.ts";
 import { reviewScore } from "./steam.ts";
@@ -17,9 +17,7 @@ const q = (value: string) => JSON.stringify(value);
  */
 export function tasteFit(game: Game, taste: Taste | undefined): { fit: number; liked: string; clash: string } {
   if (!taste) return { fit: 0, liked: "", clash: "" };
-  // "Roguelike" also counts for a game tagged "Action Roguelike", and "Co-op" for "Online Co-Op".
-  const kind = (tag: string) => tag.toLowerCase().replace("roguelite", "roguelike");
-  const liked = taste.tags.find((wanted) => game.tags.some((tag) => kind(tag).includes(kind(wanted)))) ?? "";
+  const liked = likedTag(game, taste.tags)?.wanted ?? "";
   const coop = game.tags.some((tag) => /co-?op/i.test(tag));
   if (taste.deck && game.deck === "unsupported")
     return { fit: -1, liked, clash: "It does not run on Steam Deck, which you play on" };
@@ -34,15 +32,18 @@ function score(game: Game, rank: number, taste?: Taste): number {
 }
 
 /** What kind of game it is, then the facts that set it apart. The discount is on the price tag already. */
-function reason(game: Game, rank = 99, taste?: Taste): string {
+function reason(game: Game, rank = 99, taste?: Taste, onCard = false): string {
   const facts: string[] = [];
   if (rank < 3) facts.push("near the top of your wishlist");
   if (game.reviewPct !== null && game.reviewPct >= 95 && game.reviewCount >= 5000) facts.push("loved by almost everyone who played it");
   else if (game.reviewPct !== null && game.reviewPct >= 85) facts.push("very well reviewed");
   else if (game.reviewPct !== null && game.reviewPct < 70) facts.push("players are split on it");
+  if (onCard && game.discount >= 75) facts.push("at a deep discount");
   if (game.deck === "verified") facts.push("runs well on Steam Deck");
   if (!facts.length) facts.push(game.discount >= 50 ? "half price or better" : "on sale now");
   const sentence = facts.slice(0, 2).join(", ");
+  // A card shows the game's tags and marks the one in the shopper's taste, so its sentence does not repeat them.
+  if (onCard) return sentence[0].toUpperCase() + sentence.slice(1) + ".";
   // "Puzzle, Platformer" says more about a game than "Singleplayer, Indie" does.
   const telling = game.tags.filter((tag) => !isBroad(tag));
   const kind = (telling.length ? telling : game.tags).slice(0, 2).join(", ");
@@ -295,18 +296,18 @@ export function overviewScreen(games: Game[], taste?: Taste): string {
     ...(shelf
       ? [
           "foryou = Shelf(" + q("Picked for your taste") + ", [" + suited.map((_, i) => "t" + i).join(", ") + "])",
-          ...suited.map((r, i) => "t" + i + " = Pick(" + r.game.appId + ", " + q(reason(r.game, r.rank, taste)) + ")"),
+          ...suited.map((r, i) => "t" + i + " = Pick(" + r.game.appId + ", " + q(reason(r.game, r.rank, taste, true)) + ")"),
         ]
       : []),
     'list = Query("wishlist", {}, {rows: []})',
     'sale = @Filter(list.rows, "discount", ">", 0)',
     "stats = Stats([s1, s2, s3])",
     's1 = Stat("On sale", @Count(sale), "count", "of " + @Count(list.rows) + " on your wishlist")',
-    's2 = Stat("Buy all of them", @Sum(sale.price), "money")',
+    's2 = Stat("Buy all of them", @Sum(sale.price), "money", "at today\'s prices")',
     's3 = Stat("You would save", @Sum(sale.saving), "money", "against full price")',
     'top = @Sort(sale, "saving", "desc")',
     'chart = BarChart("Biggest savings", top.name, top.saving, "money")',
-    'grid = DealGrid(@Sort(sale, "discount", "desc"), "Nothing on your wishlist is on sale right now.", 9)',
+    'grid = DealGrid(@Sort(sale, "discount", "desc"), "Nothing on your wishlist is on sale right now.", 8)',
     ...leads([
       ["Plan my budget", "What should I buy from my wishlist with my budget?"],
       best

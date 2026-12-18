@@ -98,6 +98,13 @@ a:hover {
   filter: brightness(1.08);
 }
 
+/* Amber at half strength reads as a muddy brown, so an idle button goes quiet instead. */
+.primary:disabled {
+  background: var(--raised);
+  color: var(--muted);
+  opacity: 1;
+}
+
 .ghost {
   display: inline-flex;
   align-items: center;
@@ -249,6 +256,14 @@ a:hover {
   gap: 20px;
   padding: 22px 28px 28px;
   align-items: start;
+  animation: rise 0.3s ease-out both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 .canvas.withSource {
@@ -392,16 +407,48 @@ a:hover {
   flex: none;
   position: sticky;
   bottom: 0;
-  padding: 12px 28px 18px;
-  background: linear-gradient(to top, var(--bg) 72%, transparent);
+  z-index: 5;
+  padding: 8px 28px 18px;
+  /* Solid, so the screen scrolling underneath never shows through the questions. */
+  background: var(--bg);
+}
+
+.ask::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 28px;
+  background: linear-gradient(to top, var(--bg), transparent);
+  pointer-events: none;
 }
 
 .starters {
   display: flex;
   gap: 8px;
+  max-width: 1080px;
   margin-bottom: 10px;
   overflow-x: auto;
   scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+}
+
+.haulChip {
+  display: none;
+}
+
+.slash {
+  align-self: center;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+  font: 12px/1.6 var(--mono);
+}
+
+.ask form:focus-within .slash {
+  display: none;
 }
 
 .starters button {
@@ -647,6 +694,19 @@ a:hover {
   display: block;
 }
 
+.art .off {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  font: 700 13px/1.5 var(--mono);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.45);
+}
+
+.gameCard.picked {
+  border-color: color-mix(in srgb, var(--deal) 38%, var(--line));
+}
+
 .badge {
   position: absolute;
   top: 8px;
@@ -669,6 +729,10 @@ a:hover {
 
 .cardBody h3 {
   margin: 0;
+  /* One line, so a long name does not push this card's price below its neighbours'. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 15.5px;
   font-weight: 650;
   line-height: 1.25;
@@ -678,11 +742,24 @@ a:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  /* One row on every card: a tag that does not fit is dropped whole, so the cards line up. */
+  height: 20px;
+  overflow: hidden;
   font-size: 12px;
+}
+
+.tag.liked {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .review,
 .tag {
+  line-height: 18px;
   padding: 1px 7px;
   border-radius: 6px;
   background: var(--raised);
@@ -745,6 +822,10 @@ a:hover {
 .price strong {
   font-size: 15px;
   font-weight: 650;
+}
+
+.cardFoot .price strong {
+  font-size: 16.5px;
 }
 
 .price s {
@@ -871,6 +952,49 @@ input[type="range"] {
   transition: width 0.25s ease;
 }
 
+.meterNote {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 18px 0;
+  color: var(--muted);
+  font: 12.5px var(--mono);
+}
+
+.meterNote b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.meterNote.over span:last-child {
+  color: var(--skip);
+}
+
+.inHaul {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--deal-bg);
+  color: var(--deal);
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 650;
+  vertical-align: 1px;
+}
+
+.plannerFoot .plannerActions {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.plannerActions .ghost {
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
 .plannerLines {
   margin: 10px 0 0;
   padding: 0;
@@ -928,10 +1052,6 @@ input[type="range"] {
 
 .meter.over span {
   background: var(--skip);
-}
-
-.plannerFoot small.over {
-  color: var(--skip);
 }
 
 .plannerLines li.bone {
@@ -1386,6 +1506,85 @@ input[type="range"] {
   color-scheme: light;
 }
 
+.paperMeter {
+  height: 4px;
+  margin: 0 0 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 13%, transparent);
+  overflow: hidden;
+}
+
+.paperMeter span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transition: width 0.3s ease;
+}
+
+.paperMeter.over span {
+  background: #b3261e;
+}
+
+.bump {
+  margin-right: -4px;
+  padding: 0 4px;
+  border-radius: 3px;
+  animation: bump 0.9s ease-out;
+}
+
+@keyframes bump {
+  from {
+    background: #ffd766;
+  }
+}
+
+.paper .lines li {
+  animation: print 0.28s ease-out;
+}
+
+@keyframes print {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 132px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: calc(100vw - 32px);
+  padding: 9px 10px 9px 16px;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 16px 44px rgb(0 0 0 / 0.55);
+  transform: translateX(-50%);
+  animation: toastIn 0.2s ease-out;
+}
+
+.toast button {
+  flex: none;
+  padding: 5px 13px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
 .paperEmpty,
 .paperNote {
   margin: 6px 0;
@@ -1698,8 +1897,17 @@ input[type="range"] {
   flex: 1;
 }
 
+/* Fixed widths, so hours and prices sit in columns down the list. */
+.haulLines .price {
+  flex: none;
+  justify-content: flex-end;
+  min-width: 172px;
+}
+
 .hours {
   flex: none;
+  min-width: 60px;
+  text-align: center;
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--raised);
@@ -1745,6 +1953,8 @@ input[type="range"] {
   }
 
   .haulLines .price {
+    justify-content: flex-start;
+    min-width: 0;
     margin-right: auto;
   }
 }
@@ -2019,7 +2229,63 @@ input[type="range"] {
 
   .top {
     flex-wrap: wrap;
+    gap: 8px;
     padding: 10px 16px;
+  }
+
+  /* Two rows: brand, sale clock and wishlist above; the spacer breaks the line; taste and region below. */
+  .who {
+    order: 1;
+    max-width: 112px;
+    margin-left: auto;
+  }
+
+  .spacer {
+    order: 2;
+    flex-basis: 100%;
+    height: 0;
+  }
+
+  .tasteButton {
+    order: 3;
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+    padding: 0 10px;
+    font-size: 13px;
+    text-align: left;
+  }
+
+  .region {
+    order: 3;
+  }
+
+  .region select {
+    max-width: 108px;
+    text-overflow: ellipsis;
+  }
+
+  /* The haul sits at the foot of the page here, so the ask bar carries a way to it. */
+  .starters .haulChip {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-color: transparent;
+    background: var(--paper);
+    color: var(--ink);
+    font: 700 12.5px/1.5 var(--mono);
+    box-shadow: 6px 0 10px var(--bg);
+  }
+
+  .slash {
+    display: none;
+  }
+
+  .plannerFoot {
+    flex-wrap: wrap;
   }
 
   .verdict {

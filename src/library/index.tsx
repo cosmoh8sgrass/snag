@@ -181,7 +181,7 @@ const BudgetPlanner = defineComponent({
     "The answer to any \"what should I buy with X\" question. Pass a $budget variable and Pick items in the order you would buy them, best first. The shopper drags the budget and pins the games they must have, and the plan refits around the pins for the best value, so list more picks than the budget covers (8 to 12).",
   props: z.object({ budget: reactive(z.number()), picks: z.array(Pick.ref) }),
   component: function BudgetPlanner({ props }) {
-    const { money, store, addToPlan, plan } = useHaul();
+    const { money, store, addToPlan, replacePlan, plan } = useHaul();
     useSyncExternalStore(store.subscribe, store.snapshot);
     const budget = useStateField("budget", props.budget);
     const [skipped, setSkipped] = useState<number[]>([]);
@@ -214,6 +214,8 @@ const BudgetPlanner = defineComponent({
     const everything = lines.reduce((sum, line) => sum + (line.game?.priced ? line.game.price : 0), 0);
     const ceiling = Math.max(Math.ceil(Math.max(everything, limit) / 100) * 100, 100);
     const allAdded = chosen.length > 0 && chosen.every((id) => plan.includes(id));
+    // Games already in the haul that this plan leaves out. Adding on top of them would overshoot the budget.
+    const others = plan.filter((id) => !chosen.includes(id)).length;
     // Only pins can push the plan past the budget: a pin means "I am buying this either way".
     const over = spent > limit;
     const without = (id: number) => (list: number[]) => list.filter((other) => other !== id);
@@ -240,6 +242,12 @@ const BudgetPlanner = defineComponent({
         >
           <span style={{ width: (limit > 0 ? Math.min(spent / limit, 1) * 100 : over ? 100 : 0) + "%" }} />
         </div>
+        <p className={"meterNote" + (over ? " over" : "")} aria-hidden="true">
+          <span>
+            <b>{formatMoney(spent, money)}</b> on {chosen.length} {chosen.length === 1 ? "game" : "games"}
+          </span>
+          <span>{over ? formatMoney(spent - limit, money) + " over budget" : formatMoney(limit - spent, money) + " left"}</span>
+        </p>
         <ul className="plannerLines">
           {lines.map(({ pick, game, off, pin, fits }) =>
             game ? (
@@ -257,7 +265,10 @@ const BudgetPlanner = defineComponent({
                   />
                   {game.capsule && <img src={game.capsule} alt="" loading="lazy" />}
                   <span className="lineText">
-                    <b>{game.name}</b>
+                    <b>
+                      {game.name}
+                      {plan.includes(game.appId) && <em className="inHaul">In haul</em>}
+                    </b>
                     <small>{fits || off ? pick.props.reason : "Does not fit this budget. Pin it to buy it anyway."}</small>
                   </span>
                 </label>
@@ -289,15 +300,29 @@ const BudgetPlanner = defineComponent({
             <span>
               {chosen.length} games · <b>{formatMoney(spent, money)}</b>
             </span>
-            <small className={over ? "over" : ""}>
-              {formatMoney(saved, money)} saved ·{" "}
-              {over ? formatMoney(spent - limit, money) + " over budget" : formatMoney(limit - spent, money) + " left"}
-            </small>
+            <small>{formatMoney(saved, money)} saved against full price</small>
           </div>
-          <button type="button" className="primary" disabled={!chosen.length || allAdded} onClick={() => addToPlan(chosen)}>
-            <Icon name={allAdded ? "check" : "plus"} size={14} />
-            {allAdded ? "In your haul" : "Add these to my haul"}
-          </button>
+          {others > 0 && chosen.length > 0 ? (
+            <div className="plannerActions">
+              <button type="button" className="ghost" disabled={allAdded} onClick={() => addToPlan(chosen)}>
+                {allAdded ? "All in your haul" : "Add to my haul"}
+              </button>
+              <button
+                type="button"
+                className="primary"
+                title={"Replaces the " + others + (others === 1 ? " other game" : " other games") + " in your haul. You can undo it."}
+                onClick={() => replacePlan(chosen)}
+              >
+                <Icon name="swap" size={14} />
+                Make this my haul
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="primary" disabled={!chosen.length || allAdded} onClick={() => addToPlan(chosen)}>
+              <Icon name={allAdded ? "check" : "plus"} size={14} />
+              {allAdded ? "This is your haul" : "Add these to my haul"}
+            </button>
+          )}
         </div>
       </section>
     );

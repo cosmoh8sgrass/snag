@@ -34,6 +34,18 @@ export const kindOf = (game: Pick<Game, "tags">): string => kindsOf(game)[0] ?? 
 const family = (kind: string) => kind.toLowerCase().replace("roguelite", "roguelike");
 
 /**
+ * The tag on this game that matches something the shopper said they like, or "". "Roguelike"
+ * also counts for a game tagged "Action Roguelike", and "Co-op" for "Online Co-Op".
+ */
+export function likedTag(game: Pick<Game, "tags">, wanted: string[]): { wanted: string; tag: string } | null {
+  for (const want of wanted) {
+    const tag = game.tags.find((own) => family(own).includes(family(want)));
+    if (tag) return { wanted: want, tag };
+  }
+  return null;
+}
+
+/**
  * Groups of two or more games of the same kind, biggest group first. Three roguelikes in one
  * haul is worth a second look. A game counts toward one group only, the biggest it fits in.
  */
