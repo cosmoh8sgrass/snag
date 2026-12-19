@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "test": "node --test \"test/**/*.test.ts\"",
-    "deploy": "pnpm build && wrangler deploy"
+    "deploy": "pnpm build && node scripts/pages.mjs && cd dist && wrangler pages deploy --branch main"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.2",

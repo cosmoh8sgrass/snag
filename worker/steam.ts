@@ -1,7 +1,7 @@
 import type { Deck, Game, Money, Profile } from "../shared/types.ts";
 import { cached } from "./cache.ts";
 
-const HEADERS = { "User-Agent": "Mozilla/5.0 (compatible; haul/0.1)" };
+const HEADERS = { "User-Agent": "Mozilla/5.0 (compatible; snag/0.1)" };
 const ASSETS = "https://shared.akamai.steamstatic.com/store_item_assets/";
 const CHUNK = 40;
 

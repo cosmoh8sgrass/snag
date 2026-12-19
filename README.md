@@ -4,6 +4,8 @@ Ask your Steam wishlist a question. Get a screen you can use, not a paragraph.
 
 Snag is a Steam sale copilot. Paste a Steam profile, or use the sample wishlist, and ask things like "what should I buy with $60?", "is Hogwarts Legacy worth it, or should I wait?" or "check my haul". Every answer is a working screen written in [OpenUI Lang](https://www.openui.com): a budget planner you can drag and pin, a verdict with the price record and what players on Reddit say, a haul check with one-tap swaps, a friend's wishlist to pick a gift from.
 
+**Try it:** https://getsnag.pages.dev (no account needed, pick "Try a sample wishlist").
+
 Built by cosmo for [Burn The Chat](https://www.burnthechat.com), the OpenUI buildathon. Application track.
 
 ![The first page: the pitch, and an example question being answered with a screen](docs/welcome.jpeg)
@@ -133,7 +135,7 @@ To use your own wishlist, your Steam profile and game details must be public.
 | `pnpm test` | Runs the unit tests with Node's test runner. |
 | `pnpm typecheck` | Type checks the app and the Worker. |
 | `pnpm build` | Production build. |
-| `pnpm run deploy` | Builds and deploys to Cloudflare Workers. |
+| `pnpm run deploy` | Builds and deploys to Cloudflare Pages (the API runs as the Pages Worker). |
 
 ## How it is put together
 
@@ -145,7 +147,7 @@ shared/        types, the budget fit and the haul overlap rules, used by both si
 test/          unit tests
 ```
 
-One Cloudflare Worker serves the app and the API. Model answers to fresh questions are cached for 3 hours. Paid lookups are rate limited per visitor and capped per call.
+One Cloudflare Pages project serves the app, and its Worker serves the API. Model answers to fresh questions are cached for 3 hours. Paid lookups are rate limited per visitor and capped per call.
 
 ## Known limits
 
@@ -153,6 +155,7 @@ One Cloudflare Worker serves the app and the API. Model answers to fresh questio
 - Rate limits are best effort, counted per Cloudflare data centre.
 - Reddit thread quality depends on the game. Small games may have no thread that fits.
 - Price history is in US dollars, whatever the store region.
+- CheapShark refuses requests from Cloudflare, so on the hosted copy the lowest recorded price does not load. Run Snag locally to see it.
 - Playtime on a haul check is the model's rough estimate, and is labelled that way. The store has no such number.
 - A first-time verdict makes one extra model call for the summary of player answers.
 - Two games count as the same kind when they share one of their two leading Steam tags, so the call is only as good as the tags.
