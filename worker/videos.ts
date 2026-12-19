@@ -131,6 +131,8 @@ export function momentsPrompt(video: { title: string; channel: string; game: str
         "from: the number of the part it comes from.",
         'side: "buy" for a reason to buy, "wait" for a reason to wait or skip, "info" for a plain fact.',
         "At most " + MAX_MOMENTS + " moments, in video order, each from a different part. Skip the intro, sponsors and calls to subscribe. Never invent a point.",
+        // The screen shows today's price and reviews beside the video; a reviewer's numbers may be years old.
+        "Leave out prices, discounts, sales, review scores and player counts. Pick what the reviewer says about playing the game: what is good, what is not, and who it suits.",
       ].join("\n"),
     },
   ];
@@ -198,7 +200,7 @@ export async function videoMoments(
   const { parts, title, channel } = transcript.value;
   if (!env.LLM_API_KEY || parts.length < 3) return { moments: [], receipts };
   const picked = await cached(
-    "moments-v1-" + video.id + "|" + video.game.toLowerCase() + "|" + video.topic.toLowerCase(),
+    "moments-v2-" + video.id + "|" + video.game.toLowerCase() + "|" + video.topic.toLowerCase(),
     21600,
     async () => {
       try {
