@@ -85,14 +85,16 @@ const streamHeaders = (source: "model" | "planner", notice = "") => ({
   "X-Snag-Notice": encodeURIComponent(notice),
 });
 
-const SCREEN_TTL = 3 * 3600;
+// The sample wishlist never changes and the sale runs about two weeks, so its answers last a week.
+// A shopper's own wishlist and prices move, so theirs last a few hours.
+const screenTtl = (input: ScreenRequest) => (input.sample ? 7 * 86400 : 3 * 3600);
 
 /**
  * Where a model's answer to a fresh question is kept. The starter questions are the same for
  * every visitor, and the free model plan allows about a hundred calls a day, so answers are
  * reused. A program holds no prices (components look them up live), so it does not go stale.
  */
-async function screenKey(env: Env, input: ScreenRequest): Promise<Request> {
+async function screenKey(env: Env, input: ScreenRequest): Promise<string> {
   const parts = [
     env.LLM_MODEL,
     input.sample ? "sample" : input.steamId,
@@ -103,17 +105,16 @@ async function screenKey(env: Env, input: ScreenRequest): Promise<Request> {
     input.question.toLowerCase(),
   ];
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(parts.join("|")));
-  const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  return new Request("https://cache.haul.internal/screen-v2/" + hex);
+  return "screen-v3/" + [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 /** Keeps a finished answer only if it is a whole, valid program: a cut-off one must not be replayed. */
-async function keepScreen(key: Request, stream: ReadableStream<Uint8Array>): Promise<void> {
+async function keepScreen(env: Env, key: string, ttl: number, stream: ReadableStream<Uint8Array>): Promise<void> {
   const program = await new Response(stream).text().catch(() => "");
   if (!program) return;
   const result = createParser(spec.schema as unknown as LibraryJSONSchema, spec.root).parse(program);
   if (!result.root || result.meta.incomplete || result.meta.errors.length || result.meta.unresolved.length) return;
-  await caches.default.put(key, new Response(program, { headers: { "Cache-Control": "max-age=" + SCREEN_TTL } }));
+  await env.SCREENS.put(key, program, { expirationTtl: ttl });
 }
 
 /** The haul as games. It can hold finds from sale search, which the wishlist fetch does not bring back. */
@@ -154,7 +155,7 @@ async function screen(request: Request, env: Env, ctx: ExecutionContext): Promis
 
   // A follow-up depends on the screen it came from, so only fresh questions are reused.
   const key = env.LLM_API_KEY && !input.current ? await screenKey(env, input) : null;
-  const kept = key ? await (await caches.default.match(key))?.text() : undefined;
+  const kept = key ? await env.SCREENS.get(key) : null;
   if (kept) return new Response(trickle(kept), { headers: streamHeaders("model") });
 
   const [others, haul] = await Promise.all([
@@ -187,7 +188,7 @@ async function screen(request: Request, env: Env, ctx: ExecutionContext): Promis
     );
     if (!key) return new Response(stream, { headers: streamHeaders("model") });
     const [toShopper, toCache] = stream.tee();
-    ctx.waitUntil(keepScreen(key, toCache));
+    ctx.waitUntil(keepScreen(env, key, screenTtl(input), toCache));
     return new Response(toShopper, { headers: streamHeaders("model") });
   } catch (error) {
     const reason =
