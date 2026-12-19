@@ -147,7 +147,7 @@ shared/        types, the budget fit and the haul overlap rules, used by both si
 test/          unit tests
 ```
 
-One Cloudflare Pages project serves the app, and its Worker serves the API. Model answers to fresh questions are cached for 3 hours. Paid lookups are rate limited per visitor and capped per call.
+One Cloudflare Pages project serves the app, and its Worker serves the API. Model answers to fresh questions are kept in Workers KV, so every data centre shares them: a week for the sample wishlist, 3 hours for a shopper's own. Paid lookups are rate limited per visitor and capped per call.
 
 ## Known limits
 

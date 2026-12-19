@@ -25,6 +25,7 @@ writeFileSync(
       compatibility_date: worker.compatibility_date,
       compatibility_flags: worker.compatibility_flags,
       vars: worker.vars,
+      kv_namespaces: worker.kv_namespaces,
     },
     null,
     2,

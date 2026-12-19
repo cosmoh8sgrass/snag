@@ -558,7 +558,8 @@ export function App() {
           <AskBar
             busy={!!screen?.streaming}
             starters={starters}
-            onAsk={(question) => ask(question, screenRef.current)}
+            // A starter stands on its own, so it is asked fresh and can be answered from the shared store.
+            onAsk={(question, starter) => ask(question, starter ? undefined : screenRef.current)}
             onStop={() => stream.current?.abort()}
             haulChip={
               <button
@@ -805,7 +806,7 @@ function TastePanel(props: {
 function AskBar(props: {
   busy: boolean;
   starters: string[];
-  onAsk: (q: string) => void;
+  onAsk: (q: string, starter: boolean) => void;
   onStop: () => void;
   haulChip: ReactNode;
 }) {
@@ -821,10 +822,10 @@ function AskBar(props: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const submit = (question: string) => {
+  const submit = (question: string, starter = false) => {
     const trimmed = question.trim();
     if (!trimmed || props.busy) return;
-    props.onAsk(trimmed);
+    props.onAsk(trimmed, starter);
     setText("");
   };
   return (
@@ -832,7 +833,7 @@ function AskBar(props: {
       <div className="starters">
         {props.haulChip}
         {props.starters.map((starter) => (
-          <button type="button" key={starter} disabled={props.busy} onClick={() => submit(starter)}>
+          <button type="button" key={starter} disabled={props.busy} onClick={() => submit(starter, true)}>
             {starter}
           </button>
         ))}

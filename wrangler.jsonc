@@ -8,6 +8,8 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
+  // Model answers. KV is shared by every data centre; the Cache API keeps a separate copy in each.
+  "kv_namespaces": [{ "binding": "SCREENS", "id": "7f0e579dbd2c4f4c83e77a81a8a77d15" }],
   "vars": {
     // Any OpenAI-compatible endpoint works. The key is a secret: LLM_API_KEY.
     "LLM_BASE_URL": "https://api.thesys.dev/v1",

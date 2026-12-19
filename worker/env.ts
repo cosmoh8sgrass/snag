@@ -1,5 +1,7 @@
 export type Env = {
   ASSETS: Fetcher;
+  /** Model answers to fresh questions, reused by every visitor who asks the same thing. */
+  SCREENS: KVNamespace;
   /** OpenAI-compatible base URL. Defaults to OpenUI Gateway in wrangler.jsonc. */
   LLM_BASE_URL: string;
   LLM_MODEL: string;
