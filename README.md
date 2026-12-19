@@ -6,6 +6,8 @@ Haul is a Steam sale copilot. Paste a Steam profile, or use the sample wishlist,
 
 Built by cosmo for [Burn The Chat](https://www.burnthechat.com), the OpenUI buildathon. Application track.
 
+![The first page: the pitch, and an example question being answered with a screen](docs/welcome.jpeg)
+
 ![The home screen: picks for the shopper's taste, what is on sale, and the haul on a receipt](docs/home.jpeg)
 
 ## What a question turns into
@@ -22,7 +24,7 @@ Built by cosmo for [Burn The Chat](https://www.burnthechat.com), the OpenUI buil
 
 ![A budget screen: the slider, one pinned game, and the picks refit around it](docs/budget.jpeg)
 
-![A haul check: games of the same kind flagged, playtime per game, and two swaps](docs/haul.jpeg)
+![A haul check: the total against the budget, games of the same kind flagged, and playtime per game](docs/haul.jpeg)
 
 ![A verdict on a game that is not on the wishlist, with the price record and the data receipt](docs/verdict.jpeg)
 
