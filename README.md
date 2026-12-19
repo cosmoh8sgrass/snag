@@ -6,6 +6,12 @@ Snag is a Steam sale copilot. Paste a Steam profile, or use the sample wishlist,
 
 **Try it:** https://getsnag.pages.dev (no account needed, pick "Try a sample wishlist").
 
+A minute with it:
+
+1. Tap **Is Terraria worth it?** You get a verdict, the price record, what Reddit players said and a YouTube review. Tap a moment under the video and the review plays from there.
+2. Tap **What should I buy with $60?** Drag the budget, pin a game, then press **Save screen** at the bottom.
+3. Reload the page. The saved screen waits on the home screen and opens with today's prices.
+
 Built by cosmo for [Burn The Chat](https://www.burnthechat.com), the OpenUI buildathon. Application track.
 
 ![The first page: the pitch, and an example question being answered with a screen](docs/welcome.jpeg)
