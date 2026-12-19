@@ -422,7 +422,7 @@ export function App() {
       <div className="app">
         <header className="top">
           <button type="button" className="brand" onClick={() => screens[0] && setActiveId(screens[0].id)}>
-            <span className="mark">H</span> Haul
+            <span className="mark">S</span> Snag
           </button>
           {session.saleEnds && timeLeft(session.saleEnds) && (
             <span className="saleClock">
@@ -473,7 +473,7 @@ export function App() {
           {screen && screen.question === "" && !taste && !tasteAsked && (
             <div className="tasteNudge">
               <span>
-                <b>Make it yours.</b> Tell Haul what you like to play and every answer is ranked for you. It takes 20
+                <b>Make it yours.</b> Tell Snag what you like to play and every answer is ranked for you. It takes 20
                 seconds.
               </span>
               <button type="button" className="primary" onClick={() => setTasteOpen(true)}>
@@ -1029,7 +1029,7 @@ function Onboarding(props: {
     <div className="onboard">
       <div className="hero">
         <span className="brand">
-          <span className="mark">H</span> Haul
+          <span className="mark">S</span> Snag
         </span>
         <h1>Ask your Steam wishlist. Get a screen, not a chat.</h1>
         <p>

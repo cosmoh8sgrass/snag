@@ -81,8 +81,8 @@ function trickle(text: string): ReadableStream<Uint8Array> {
 const streamHeaders = (source: "model" | "planner", notice = "") => ({
   "Content-Type": "text/plain; charset=utf-8",
   "Cache-Control": "no-store",
-  "X-Haul-Source": source,
-  "X-Haul-Notice": encodeURIComponent(notice),
+  "X-Snag-Source": source,
+  "X-Snag-Notice": encodeURIComponent(notice),
 });
 
 const SCREEN_TTL = 3 * 3600;

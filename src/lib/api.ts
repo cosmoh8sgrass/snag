@@ -56,7 +56,7 @@ export async function streamScreen(
     onText(program);
   }
   return {
-    source: response.headers.get("X-Haul-Source") === "model" ? "model" : "planner",
-    notice: decodeURIComponent(response.headers.get("X-Haul-Notice") ?? ""),
+    source: response.headers.get("X-Snag-Source") === "model" ? "model" : "planner",
+    notice: decodeURIComponent(response.headers.get("X-Snag-Notice") ?? ""),
   };
 }

@@ -1,8 +1,8 @@
-# Haul
+# Snag
 
 Ask your Steam wishlist a question. Get a screen you can use, not a paragraph.
 
-Haul is a Steam sale copilot. Paste a Steam profile, or use the sample wishlist, and ask things like "what should I buy with $60?", "is Hogwarts Legacy worth it, or should I wait?" or "check my haul". Every answer is a working screen written in [OpenUI Lang](https://www.openui.com): a budget planner you can drag and pin, a verdict with the price record and what players on Reddit say, a haul check with one-tap swaps, a friend's wishlist to pick a gift from.
+Snag is a Steam sale copilot. Paste a Steam profile, or use the sample wishlist, and ask things like "what should I buy with $60?", "is Hogwarts Legacy worth it, or should I wait?" or "check my haul". Every answer is a working screen written in [OpenUI Lang](https://www.openui.com): a budget planner you can drag and pin, a verdict with the price record and what players on Reddit say, a haul check with one-tap swaps, a friend's wishlist to pick a gift from.
 
 Built by cosmo for [Burn The Chat](https://www.burnthechat.com), the OpenUI buildathon. Application track.
 
@@ -34,7 +34,7 @@ Built by cosmo for [Burn The Chat](https://www.burnthechat.com), the OpenUI buil
 
 ## It ranks for you
 
-Tell Haul what you like once: kinds of games, alone or with others, short or long, PC or Steam Deck. It takes about 20 seconds and is kept in your browser only. After that the home screen opens on picks for your taste, plans and verdicts are ranked with it, and a game that will not run on your Steam Deck is called out instead of recommended.
+Tell Snag what you like once: kinds of games, alone or with others, short or long, PC or Steam Deck. It takes about 20 seconds and is kept in your browser only. After that the home screen opens on picks for your taste, plans and verdicts are ranked with it, and a game that will not run on your Steam Deck is called out instead of recommended.
 
 ![The taste panel](docs/taste.jpeg)
 
@@ -75,7 +75,7 @@ grid = DealGrid(match, "No games to show yet. Paste a profile above, or raise th
 
 ## How Monid is used
 
-Steam knows the price. It does not know whether a game is worth your evening. For that, Haul reads Reddit through [Monid](https://monid.ai), and shows what it paid.
+Steam knows the price. It does not know whether a game is worth your evening. For that, Snag reads Reddit through [Monid](https://monid.ai), and shows what it paid.
 
 | Step | Monid endpoint | Price per call | Ceiling sent as `maxCost` |
 | --- | --- | --- | --- |
@@ -101,7 +101,7 @@ The code is in [`worker/monid.ts`](worker/monid.ts).
 | Player answers | Reddit, through Monid | about $0.002 per uncached verdict |
 | Screens, and the summary of player answers | Any OpenAI-compatible model. Set up for the OpenUI Gateway with a free model. | free tier |
 
-Prices show in the shopper's own store region and currency. Haul is not affiliated with Valve, Reddit or CheapShark.
+Prices show in the shopper's own store region and currency. Snag is not affiliated with Valve, Reddit or CheapShark.
 
 ## Run it
 

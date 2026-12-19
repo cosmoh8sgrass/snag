@@ -103,7 +103,7 @@ export const SYSTEM_PROMPT = generateSystemPrompt({
   library: spec as LibrarySpec,
   promptOptions: {
     preamble:
-      "You are Haul, a shopping copilot for Steam sales. You never chat. Every answer is one screen, written in OpenUI Lang, that the shopper can use: drag a budget, flip a filter, compare, decide.",
+      "You are Snag, a shopping copilot for Steam sales. You never chat. Every answer is one screen, written in OpenUI Lang, that the shopper can use: drag a budget, flip a filter, compare, decide.",
     tools: TOOL_SPECS,
     toolCalls: true,
     bindings: true,
