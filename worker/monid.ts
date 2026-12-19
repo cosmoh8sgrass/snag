@@ -1,7 +1,8 @@
 import type { Receipt, Thread, Voice } from "../shared/types.ts";
 import { cached } from "./cache.ts";
 import type { Env } from "./env.ts";
-import { spokenNames } from "./names.ts";
+import { nameMatches, spokenNames } from "./names.ts";
+import { searchStore } from "./steam.ts";
 
 export class MonidError extends Error {}
 
@@ -82,10 +83,30 @@ function talksAboutGames(post: RedditPost, subreddit: string, names: string[]): 
   );
 }
 
-function toThread(post: RedditPost, names: string[], game: string, topic: string): Thread | undefined {
+const SEQUEL = /^(?:[2-9]|ii|iii|iv|vi{0,3}|ix|x)$/;
+
+/**
+ * True when a title names the game itself. "Hollow Knight Silksong" and "Hades 2" contain the
+ * name but are other games, so the longer titles in `others` are blanked out first and a name
+ * followed by a sequel number does not count.
+ */
+function namesGame(title: string, names: string[], others: string[]): boolean {
+  let words = " " + plain(title) + " ";
+  for (const other of others.map(plain).sort((a, b) => b.length - a.length))
+    words = words.split(" " + other + " ").join(" # ");
+  const list = words.trim().split(" ");
+  return names.some((name) => {
+    const wanted = plain(name).split(" ");
+    for (let at = 0; at + wanted.length <= list.length; at++)
+      if (wanted.every((word, i) => list[at + i] === word) && !SEQUEL.test(list[at + wanted.length] ?? "")) return true;
+    return false;
+  });
+}
+
+function toThread(post: RedditPost, names: string[], others: string[], game: string, topic: string): Thread | undefined {
   const title = post.title?.trim();
   // Site-wide search drifts off topic, so a thread counts only when its title names the game.
-  if (!title || post.over_18 || !names.some((name) => (" " + plain(title) + " ").includes(" " + plain(name) + " "))) return;
+  if (!title || post.over_18 || !namesGame(title, names, others)) return;
   const path = post.permalink ?? post.url?.replace(/^https?:\/\/[^/]+/, "") ?? "";
   if (!/^\/r\/[A-Za-z0-9_]{2,21}\/comments\/[a-z0-9]+\//.test(path)) return;
   const subreddit = post.subreddit ?? path.split("/")[2];
@@ -123,10 +144,20 @@ export function bestFirst(threads: Thread[], topic: string): Thread[] {
     .map((entry) => entry.thread);
 }
 
-/** The threads worth showing out of one page of search results. */
-export function gameThreads(posts: RedditPost[], game: string, topic: string): Thread[] {
+/**
+ * The threads worth showing out of one page of search results. `others` are store titles that
+ * contain the game's name, such as its sequels, whose threads are about a different game.
+ */
+export function gameThreads(posts: RedditPost[], game: string, topic: string, others: string[] = []): Thread[] {
   const names = spokenNames(game);
-  const threads = posts.map((post) => toThread(post, names, names[0], topic)).filter((thread) => !!thread);
+  // The store lists the game itself too, under a title that may be longer than the name asked for.
+  // Only an exact name counts: loosely, "Hollow Knight" would also match "Hollow Knight: Silksong".
+  const self = others.find((title) => nameMatches(game, title, true));
+  const longer = others
+    .filter((title) => title !== self)
+    .flatMap((title) => spokenNames(title))
+    .filter((other) => names.every((name) => plain(other) !== plain(name)) && names.some((name) => (" " + plain(other) + " ").includes(" " + plain(name) + " ")));
+  const threads = posts.map((post) => toThread(post, names, longer, names[0], topic)).filter((thread) => !!thread);
   // A thread nobody answered has nothing to quote.
   const answered = threads.filter((thread) => thread.replies >= 5);
   return bestFirst(answered.length ? answered : threads, topic).slice(0, 4);
@@ -141,14 +172,18 @@ export async function playerVoices(
   if (!env.MONID_API_KEY) return { rows: [], receipts: [], notice: NO_KEY };
   const name = spokenNames(game.slice(0, 120))[0];
   const query = ('"' + name + '" ' + topic).trim().slice(0, 160);
-  const { value, hit } = await cached("threads-v4-" + query.toLowerCase(), 21600, async () => {
-    const { output, usd } = await run(env, {
-      ...SEARCH,
-      input: { queryParams: { query, filter: "posts", sort: "relevance", timeframe: "year" } },
-      maxCost: 0.004,
-    });
+  const { value, hit } = await cached("threads-v5-" + query.toLowerCase(), 21600, async () => {
+    const [{ output, usd }, listed] = await Promise.all([
+      run(env, {
+        ...SEARCH,
+        input: { queryParams: { query, filter: "posts", sort: "relevance", timeframe: "year" } },
+        maxCost: 0.004,
+      }),
+      // Sequels and spin-offs share the name, and the store knows which ones exist.
+      searchStore(name, "US").catch(() => []),
+    ]);
     const posts = (output as { posts?: RedditPost[] } | null)?.posts ?? [];
-    return { rows: gameThreads(posts, game.slice(0, 120), topic), usd };
+    return { rows: gameThreads(posts, game.slice(0, 120), topic, listed.map((item) => item.name)), usd };
   });
   return {
     rows: value.rows,

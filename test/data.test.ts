@@ -144,3 +144,56 @@ test("a thread that uses the game's name as an everyday word is not about the ga
     ["r/stray", "r/patientgamers"],
   );
 });
+
+test("a thread about a sequel or spin-off is not a thread about the game it is named after", () => {
+  const silksong = {
+    title: "Now that it is the anniversary of Hollow Knight Silksong, what are your final thoughts on the game?",
+    subreddit: "Silksong",
+    num_comments: 311,
+    permalink: "/r/Silksong/comments/1n8abcd/now_that_it_is_the_anniversary/",
+  };
+  const worth = {
+    title: "Is Hollow Knight worth it in 2026?",
+    subreddit: "HollowKnight",
+    num_comments: 120,
+    permalink: "/r/HollowKnight/comments/1n8abce/is_hollow_knight_worth_it/",
+  };
+  const before = {
+    title: "Should I play Hollow Knight before Silksong?",
+    subreddit: "HollowKnight",
+    num_comments: 80,
+    permalink: "/r/HollowKnight/comments/1n8abcf/should_i_play_hollow_knight/",
+  };
+  assert.deepEqual(
+    gameThreads([silksong, worth, before], "Hollow Knight", "worth it", ["Hollow Knight", "Hollow Knight: Silksong"]).map((t) => t.title),
+    [worth.title, before.title],
+  );
+
+  // A numbered sequel is caught without knowing the store's titles.
+  const sequel = {
+    title: "Is Hades 2 worth it if I never played the first game?",
+    subreddit: "HadesTheGame",
+    num_comments: 90,
+    permalink: "/r/HadesTheGame/comments/1n8abcg/is_hades_2_worth_it/",
+  };
+  const original = {
+    title: "Is Hades still worth it on sale?",
+    subreddit: "HadesTheGame",
+    num_comments: 60,
+    permalink: "/r/HadesTheGame/comments/1n8abch/is_hades_still_worth_it/",
+  };
+  assert.deepEqual(gameThreads([sequel, original], "Hades", "worth it").map((t) => t.title), [original.title]);
+});
+
+test("the store's own title for the game asked about does not count as another game", () => {
+  const post = {
+    title: "Is The Witcher 3 worth it in 2026?",
+    subreddit: "witcher",
+    num_comments: 150,
+    permalink: "/r/witcher/comments/1n8abci/is_the_witcher_3_worth_it/",
+  };
+  assert.deepEqual(
+    gameThreads([post], "Witcher 3", "worth it", ["The Witcher 3: Wild Hunt", "The Witcher 2: Assassins of Kings"]).map((t) => t.title),
+    [post.title],
+  );
+});
