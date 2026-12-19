@@ -25,7 +25,7 @@ type Screen = {
   savedAt?: number;
 };
 
-/** A screen the shopper kept. Its program is replayed against live data, so it needs no model call. */
+/** A screen the shopper kept. Its program is replayed against live data, so the model does not write it again. */
 type SavedScreen = {
   key: string;
   question: string;
@@ -583,7 +583,7 @@ export function App() {
           {screen && screen.question === "" && kept.length > 0 && (
             <section className="keptStrip" aria-label="Your saved screens">
               <h2>
-                Your saved screens <small>They open with today's prices, without asking the model again.</small>
+                Your saved screens <small>They open as you left them, with today's prices.</small>
               </h2>
               <ul>
                 {kept.map((entry) => (
@@ -657,7 +657,7 @@ export function App() {
                     {screen.streaming
                       ? "Writing…"
                       : screen.source === "saved"
-                        ? "Saved " + ago(screen.savedAt ?? Date.now()) + ". Reopened with today's prices, no model call."
+                        ? "Saved " + ago(screen.savedAt ?? Date.now()) + ". The same screen, not written again, with today's prices."
                         : screen.source === "model"
                           ? "Written by " + (health?.model ?? "the model") + " in OpenUI Lang"
                           : "Built-in planner, in OpenUI Lang"}
