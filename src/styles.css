@@ -2752,6 +2752,31 @@ input[type="range"] {
   }
 }
 
+/* A hint too long for a narrow ask box ends in an ellipsis, not mid-word. */
+.ask form input {
+  text-overflow: ellipsis;
+}
+
+/* On a phone, two compared games both stay on screen: no sideways scroll to reach the second one. */
+@media (max-width: 560px) {
+  .compareRow {
+    grid-template-columns: 74px repeat(var(--cols), minmax(118px, 1fr));
+  }
+
+  .compareRow > * {
+    padding: 9px 10px;
+  }
+
+  .compareRow > span {
+    font-size: 12px;
+  }
+
+  .compareRow .price {
+    flex-wrap: wrap;
+    gap: 2px 6px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;
