@@ -79,6 +79,10 @@ export class GameStore {
 
 export type Haul = {
   money: Money;
+  /** The Steam store region prices are in, such as "US". */
+  cc: string;
+  /** Who wrote the open screen's OpenUI Lang, so a number's source names the right author. */
+  writer: "model" | "planner" | "saved" | null;
   store: GameStore;
   plan: number[];
   /** The one budget every screen and the rail share. */

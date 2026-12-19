@@ -10,7 +10,7 @@ import {
   useStateField,
   useTriggerAction,
 } from "@openuidev/react-lang";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { z } from "zod/v4";
 import { fit } from "../../shared/fit";
 import { kindOf, overlaps } from "../../shared/haul";
@@ -18,6 +18,7 @@ import type { Friend, Game, Moment, PriceHistory, Take, Thread, Video, Voice } f
 import { compactCount, formatMoney, formatValue, shortDate } from "../lib/format";
 import { useGame, useHaul } from "./context";
 import { CardSkeleton, GameCard, Icon, PlanButton, PriceTag, ReviewChip } from "./parts";
+import { findWhere, TAPPABLE, WhereCard, whereNote, type WhereTarget } from "./where";
 
 const FormatSchema = z.enum(["money", "percent", "count", "text"]);
 tagSchemaId(FormatSchema, "Format");
@@ -56,12 +57,14 @@ const Stat = defineComponent({
     format: FormatSchema.optional(),
     hint: z.string().optional(),
   }),
-  component: function Stat({ props }) {
+  component: function Stat({ props, bindSource }) {
     const { money } = useHaul();
     return (
       <div className="stat">
         <span className="statLabel">{props.label}</span>
-        <strong>{formatValue(props.value, props.format, money)}</strong>
+        <strong {...bindSource?.("value")} {...TAPPABLE}>
+          {formatValue(props.value, props.format, money)}
+        </strong>
         {props.hint && <small>{props.hint}</small>}
       </div>
     );
@@ -85,7 +88,7 @@ const BarChart = defineComponent({
     values: z.array(z.number()),
     format: FormatSchema.optional(),
   }),
-  component: function BarChart({ props }) {
+  component: function BarChart({ props, bindSource }) {
     const { money } = useHaul();
     const bars = props.labels.slice(0, 10).map((label, i) => ({ label, value: Number(props.values[i]) || 0 }));
     const top = Math.max(...bars.map((bar) => bar.value), 0);
@@ -98,7 +101,9 @@ const BarChart = defineComponent({
             <span className="barTrack">
               <span className="barFill" style={{ width: (top > 0 ? (bar.value / top) * 100 : 0) + "%" }} />
             </span>
-            <span className="barValue">{formatValue(bar.value, props.format, money)}</span>
+            <span className="barValue" {...bindSource?.("values")} {...TAPPABLE}>
+              {formatValue(bar.value, props.format, money)}
+            </span>
           </div>
         ))}
       </figure>
@@ -511,14 +516,18 @@ const PriceCheck = defineComponent({
             <span className="barTrack">
               <span className="barFill" style={{ width: share(history.steamUsd) }} />
             </span>
-            <b>{usd(history.steamUsd)}</b>
+            <b {...whereNote("Today's Steam price in US dollars, as CheapShark lists it, so it compares with the record low. Your browser reads it from CheapShark directly.")}>
+              {usd(history.steamUsd)}
+            </b>
           </div>
           <div>
             <span>Lowest on record{history.lowestDate ? ", " + shortDate(history.lowestDate) : ""}</span>
             <span className="barTrack">
               <span className="barFill alt" style={{ width: share(history.lowestUsd) }} />
             </span>
-            <b>{usd(history.lowestUsd)}</b>
+            <b {...whereNote("The lowest price CheapShark has recorded for this game across the stores it tracks. Your browser reads it from CheapShark directly, because CheapShark turns away Cloudflare's servers. No screen writes it.")}>
+              {usd(history.lowestUsd)}
+            </b>
           </div>
         </div>
         <small>History is tracked in US dollars across stores by CheapShark, so both prices are shown in USD.</small>
@@ -1399,15 +1408,34 @@ const Screen = defineComponent({
       ]),
     ),
   }),
-  component: ({ props, renderNode }) => (
-    <article className="screen">
-      <header>
-        <h1>{props.title}</h1>
-        {props.subtitle && <p>{props.subtitle}</p>}
-      </header>
-      {renderNode(props.blocks)}
-    </article>
-  ),
+  component: function Screen({ props, renderNode }) {
+    const root = useRef<HTMLElement>(null);
+    const [where, setWhere] = useState<WhereTarget | null>(null);
+    const close = useCallback(() => setWhere(null), []);
+    // Any number on the screen opens where it came from: the model's formula, or the store it was read from.
+    const open = (target: EventTarget | null) => {
+      const found = root.current ? findWhere(target, root.current) : null;
+      if (found) setWhere(found);
+      return !!found;
+    };
+    return (
+      <article
+        className="screen"
+        ref={root}
+        onClick={(event) => open(event.target)}
+        onKeyDown={(event) => {
+          if ((event.key === "Enter" || event.key === " ") && open(event.target)) event.preventDefault();
+        }}
+      >
+        <header>
+          <h1>{props.title}</h1>
+          {props.subtitle && <p>{props.subtitle}</p>}
+        </header>
+        {renderNode(props.blocks)}
+        {where && <WhereCard target={where} onClose={close} />}
+      </article>
+    );
+  },
 });
 
 export const library = createLibrary({

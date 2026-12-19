@@ -466,6 +466,8 @@ export function App() {
       session
         ? {
             money: session.money,
+            cc: session.cc,
+            writer: screen?.source ?? null,
             store,
             plan,
             budget,
@@ -490,7 +492,7 @@ export function App() {
             saleEnds: session.saleEnds,
           }
         : null,
-    [budget, changePlan, plan, session, store, taste, tool],
+    [budget, changePlan, plan, screen?.source, session, store, taste, tool],
   );
 
   // A new screen opens at its top, and its tab is brought into view in a long trail.
@@ -710,6 +712,9 @@ export function App() {
                           : "Built-in planner, in OpenUI Lang"}
                   </span>
                   {screen.notice && <span className="notice">{screen.notice}</span>}
+                  {screen.program && !screen.streaming && !screen.error && (
+                    <span className="hint">Tap any number to see where it came from.</span>
+                  )}
                   {screen.question !== "" && screen.program && !screen.streaming && !screen.error && (
                     <button
                       type="button"

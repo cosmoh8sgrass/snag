@@ -3,6 +3,7 @@ import { likedTag } from "../../shared/haul";
 import type { Game } from "../../shared/types";
 import { compactCount } from "../lib/format";
 import { useHaul } from "./context";
+import { whereStore } from "./where";
 
 export function Icon({
   name,
@@ -49,7 +50,7 @@ function reviewTone(pct: number): string {
 export function ReviewChip({ game }: { game: Game }) {
   if (game.reviewPct === null) return <span className="review none">No reviews yet</span>;
   return (
-    <span className={"review " + reviewTone(game.reviewPct)} title={game.reviewLabel}>
+    <span className={"review " + reviewTone(game.reviewPct)} title={game.reviewLabel} {...whereStore("reviews", game.appId)}>
       <b>{game.reviewPct}%</b> of {compactCount(game.reviewCount)}
     </span>
   );
@@ -60,7 +61,7 @@ export function PriceTag({ game, bare }: { game: Game; bare?: boolean }) {
   if (game.free) return <span className="price">Free</span>;
   if (!game.priced) return <span className="price muted">No price</span>;
   return (
-    <span className="price">
+    <span className="price" {...whereStore("price", game.appId)}>
       {game.discount > 0 && !bare && <span className="off">-{game.discount}%</span>}
       {game.discount > 0 && <s>{game.baseText}</s>}
       <strong>{game.priceText}</strong>
