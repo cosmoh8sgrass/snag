@@ -1,5 +1,5 @@
 import type { Point, Receipt, Take, Voice } from "../shared/types.ts";
-import { cached } from "./cache.ts";
+import { shared, WEEK } from "./cache.ts";
 import type { Env } from "./env.ts";
 import { completeText, type ChatMessage } from "./llm.ts";
 
@@ -74,9 +74,10 @@ export async function playerTake(
   // Two comments are not a pattern; show them as they are.
   if (!env.LLM_API_KEY || !thread.game || voices.length < 3) return { take: null, receipts: [] };
   const key = "take-v1-" + thread.url.toLowerCase() + "|" + thread.topic.toLowerCase();
-  const { value, hit } = await cached(
+  const { value, hit } = await shared(
+    env,
     key,
-    21600,
+    WEEK,
     async () => {
       try {
         const reply = await completeText(env, takePrompt(thread.game, thread.topic, voices), AbortSignal.timeout(20_000), MAX_TOKENS);

@@ -1,10 +1,13 @@
 import type { Receipt, Thread, Voice } from "../shared/types.ts";
-import { cached } from "./cache.ts";
+import { shared, WEEK } from "./cache.ts";
 import type { Env } from "./env.ts";
 import { nameMatches, spokenNames } from "./names.ts";
 import { searchStore } from "./steam.ts";
 
 export class MonidError extends Error {}
+
+/** A lookup that failed on the provider's side, as opposed to a limit or a refused cost. */
+class FailedLookup extends MonidError {}
 
 type RunResult = {
   status?: string;
@@ -22,14 +25,24 @@ function chargedUsd(result: RunResult): number {
   return result.price?.amount?.value ?? 0;
 }
 
+type Call = { provider: string; endpoint: string; input: Record<string, unknown>; maxCost: number };
+
 /**
  * One paid call through Monid. `maxCost` is a hard ceiling in USD: Monid refuses the call rather
  * than charge more, which is what lets a public demo run on a small prepaid balance.
  */
-export async function run(
-  env: Env,
-  call: { provider: string; endpoint: string; input: Record<string, unknown>; maxCost: number },
-): Promise<{ output: unknown; usd: number }> {
+export async function run(env: Env, call: Call): Promise<{ output: unknown; usd: number }> {
+  try {
+    return await runOnce(env, call);
+  } catch (error) {
+    // Scrapers fail now and then on a page that reads fine a moment later, and the shopper would
+    // see that as missing data. Limits and refused costs are not worth a second try.
+    if (error instanceof FailedLookup) return runOnce(env, call);
+    throw error;
+  }
+}
+
+async function runOnce(env: Env, call: Call): Promise<{ output: unknown; usd: number }> {
   const response = await fetch("https://api.monid.ai/v1/run", {
     method: "POST",
     headers: { Authorization: "Bearer " + env.MONID_API_KEY, "Content-Type": "application/json" },
@@ -42,7 +55,7 @@ export async function run(
   if (response.status === 402 || result?.status === "BLOCKED" || result?.errorCode === "MAX_COST_EXCEEDED")
     throw new MonidError("The Monid balance or per-call limit stopped this lookup.");
   if (!response.ok || providerStatus >= 400 || result?.status !== "COMPLETED")
-    throw new MonidError("Monid could not complete this lookup.");
+    throw new FailedLookup("Monid could not complete this lookup.");
   return { output: result.output, usd: chargedUsd(result) };
 }
 
@@ -182,7 +195,7 @@ export async function playerVoices(
   if (!env.MONID_API_KEY) return { rows: [], receipts: [], notice: NO_KEY };
   const name = spokenNames(game.slice(0, 120))[0];
   const query = ('"' + name + '" ' + topic).trim().slice(0, 160);
-  const { value, hit } = await cached("threads-v5-" + query.toLowerCase(), 21600, async () => {
+  const { value, hit } = await shared(env, "threads-v5-" + query.toLowerCase(), WEEK, async () => {
     const [{ output, usd }, listed] = await Promise.all([
       run(env, {
         ...SEARCH,
@@ -259,7 +272,7 @@ export async function threadAnswers(
 ): Promise<{ rows: Voice[]; receipts: Receipt[]; notice?: string }> {
   if (!env.MONID_API_KEY) return { rows: [], receipts: [], notice: NO_KEY };
   if (!THREAD_URL.test(url)) throw new MonidError("That is not a Reddit thread link.");
-  const { value, hit } = await cached("answers-v4-" + url.toLowerCase(), 21600, async () => {
+  const { value, hit } = await shared(env, "answers-v4-" + url.toLowerCase(), WEEK, async () => {
     const { output, usd } = await run(env, {
       ...POST,
       input: { queryParams: { url, limit: 30 } },

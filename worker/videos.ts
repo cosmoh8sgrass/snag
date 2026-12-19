@@ -1,5 +1,5 @@
 import type { Moment, Receipt, Video } from "../shared/types.ts";
-import { cached } from "./cache.ts";
+import { shared, WEEK } from "./cache.ts";
 import type { Env } from "./env.ts";
 import { completeText, type ChatMessage } from "./llm.ts";
 import { aboutGame, run } from "./monid.ts";
@@ -74,7 +74,7 @@ export async function reviewVideos(
   // "worth it" is what a review answers; a narrower angle such as "steam deck" is searched as asked.
   const angle = !topic || /worth|buy|review|good/i.test(topic) ? "review" : topic.slice(0, 40);
   const query = name + " " + angle;
-  const { value, hit } = await cached("videos-v2-" + query.toLowerCase(), 21600, async () => {
+  const { value, hit } = await shared(env, "videos-v2-" + query.toLowerCase(), WEEK, async () => {
     const [{ output, usd }, listed] = await Promise.all([
       run(env, { ...SEARCH, input: { queryParams: { q: query, type: "video" } }, maxCost: 0.001 }),
       // Sequels share the name, and the store knows which ones exist.
@@ -179,9 +179,10 @@ export async function videoMoments(
   video: { id: string; game: string; topic: string },
 ): Promise<{ moments: Moment[]; receipts: Receipt[]; notice?: string }> {
   if (!env.MONID_API_KEY) return { moments: [], receipts: [], notice: NO_KEY };
-  const transcript = await cached(
+  const transcript = await shared(
+    env,
     "transcript-v1-" + video.id,
-    86400,
+    WEEK,
     async () => {
       const { output, usd } = await run(env, {
         ...TRANSCRIPT,
@@ -199,9 +200,10 @@ export async function videoMoments(
   ];
   const { parts, title, channel } = transcript.value;
   if (!env.LLM_API_KEY || parts.length < 3) return { moments: [], receipts };
-  const picked = await cached(
+  const picked = await shared(
+    env,
     "moments-v2-" + video.id + "|" + video.game.toLowerCase() + "|" + video.topic.toLowerCase(),
-    21600,
+    WEEK,
     async () => {
       try {
         const reply = await completeText(

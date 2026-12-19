@@ -50,7 +50,7 @@ Tell Snag what you like once: kinds of games, alone or with others, short or lon
 
 ## Come back to it
 
-Save any screen from its footer. Your saved screens wait on the home screen, in your browser only. Open one tomorrow and it shows tomorrow's prices: the plan refits to them and the verdict's price check is redrawn, with no new model call and no cost. Sliders and filters stay where you left them.
+Save any screen from its footer. Your saved screens wait on the home screen, in your browser only. Open one tomorrow and it shows tomorrow's prices: the plan refits to them and the verdict's price check is redrawn. The model does not write the screen again, and its Reddit and review lookups are kept for a week, so reopening it within the week costs nothing. Sliders and filters stay where you left them.
 
 ## How OpenUI does the work
 
@@ -99,7 +99,8 @@ Steam knows the price. It does not know whether a game is worth your evening. Fo
 | Find video reviews of the game | `litescrape` `/youtube/search` | $0.00015 | $0.001 |
 | Read the best review's transcript | `mrscraper` `/youtube/transcript` | $0.0005 | $0.002 |
 
-- A verdict costs about $0.003 the first time. Searches are cached for 6 hours and transcripts for a day, so the next shopper who asks about the same game pays nothing.
+- A verdict costs about $0.003 the first time. Every lookup, and the model's summary and moments, are kept for a week in Workers KV, which every Cloudflare data centre shares. So the next shopper who asks about the same game pays nothing, wherever they are.
+- A lookup that fails on the scraper's side is tried once more before the screen says it is missing. Rate limits and refused costs are not retried.
 - The answers are then summed up for the shopper's question: up to three reasons to buy and three to wait. A point is kept only if it names a comment that exists, so every point links to its source. The summary loads after the comments, so they never wait on it.
 - Reviews are picked by title. The title must name the game, not a sequel, and the video must run 2 to 40 minutes. A recent "is it worth it" review beats an old one, and both beat a video about someone else's review.
 - The model then picks up to four moments from the transcript that answer the shopper's question, marked as a reason to buy, a reason to wait or a plain fact. A moment is kept only if it names a part of the transcript that exists, so every timestamp is real. Tap one and the video plays from there. Nothing from YouTube loads until the shopper presses play.
