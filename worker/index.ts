@@ -7,7 +7,7 @@ import { MonidError } from "./monid.ts";
 import { priceHistory } from "./cheapshark.ts";
 import { findGames, lookUp } from "./names.ts";
 import { overviewScreen, planScreen } from "./planner.ts";
-import { buildMessages } from "./prompt.ts";
+import { buildMessages, SYSTEM_PROMPT } from "./prompt.ts";
 import { getGames, SteamError } from "./steam.ts";
 import { loadWishlist, openSession, runTool, ToolError, type Shopper } from "./tools.ts";
 
@@ -97,6 +97,8 @@ const screenTtl = (input: ScreenRequest) => (input.sample ? 7 * 86400 : 3 * 3600
 async function screenKey(env: Env, input: ScreenRequest): Promise<string> {
   const parts = [
     env.LLM_MODEL,
+    // An answer written for an older component library must not be replayed by a newer one.
+    SYSTEM_PROMPT,
     input.sample ? "sample" : input.steamId,
     input.cc,
     input.budget,
