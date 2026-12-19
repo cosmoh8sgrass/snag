@@ -4,7 +4,7 @@ import spec from "../src/generated/spec.json";
 import type { Env } from "./env.ts";
 import { LlmError, streamText } from "./llm.ts";
 import { MonidError } from "./monid.ts";
-import { priceHistory } from "./cheapshark.ts";
+import { CheapSharkError, priceHistory } from "./cheapshark.ts";
 import { findGames, lookUp } from "./names.ts";
 import { overviewScreen, planScreen } from "./planner.ts";
 import { buildMessages } from "./prompt.ts";
@@ -243,6 +243,7 @@ export default {
       if (error instanceof ToolError) return fail(error.message, error.status);
       if (error instanceof SteamError) return fail(error.message, 502);
       if (error instanceof MonidError) return fail(error.message, 502);
+      if (error instanceof CheapSharkError) return fail(error.message, 502);
       console.error("api: unexpected failure", url.pathname, String(error));
       return fail("Something went wrong on our side. Try again.", 500);
     }

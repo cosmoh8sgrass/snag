@@ -488,7 +488,9 @@ const PriceCheck = defineComponent({
       };
     }, [props.appId, streaming, tool]);
 
-    if (history === "failed" || (history && history.lowestUsd === null))
+    if (history === "failed")
+      return <p className="note info">Price history could not be loaded right now.</p>;
+    if (history && history.lowestUsd === null)
       return <p className="note info">No price history on record for {game?.name ?? "this game"}.</p>;
     if (!history || history.steamUsd === null || history.lowestUsd === null)
       return <div className="priceCheck bone" />;
