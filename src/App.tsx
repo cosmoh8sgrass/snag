@@ -14,12 +14,41 @@ type Screen = {
   question: string;
   program: string;
   streaming: boolean;
-  source: "model" | "planner" | null;
+  source: "model" | "planner" | "saved" | null;
   notice: string;
   error: string;
   receipts: Receipt[];
   /** $variables the shopper changed, so a follow-up knows what they are looking at. */
   state: Record<string, unknown>;
+  /** Set once the shopper saves the screen, or when it was reopened from their saved screens. */
+  savedKey?: string;
+  savedAt?: number;
+};
+
+/** A screen the shopper kept. Its program is replayed against live data, so it needs no model call. */
+type SavedScreen = {
+  key: string;
+  question: string;
+  title: string;
+  program: string;
+  state: Record<string, unknown>;
+  savedAt: number;
+};
+const MAX_SAVED = 8;
+
+const titleOf = (program: string) => {
+  const match = program.match(/^root = Screen\("((?:[^"\\]|\\.)*)"/m);
+  return match ? match[1].replace(/\\(.)/g, "$1") : "";
+};
+
+const ago = (when: number) => {
+  const minutes = Math.round((Date.now() - when) / 60000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return minutes + " min ago";
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return hours + " h ago";
+  const days = Math.round(hours / 24);
+  return days === 1 ? "yesterday" : days + " days ago";
 };
 
 const REGIONS: [string, string][] = [
@@ -133,6 +162,7 @@ export function App() {
   const [budget, setBudget] = useState(0);
   const [plan, setPlan] = useState<number[]>([]);
   const [screens, setScreens] = useState<Screen[]>([]);
+  const [kept, setKept] = useState<SavedScreen[]>([]);
   const [activeId, setActiveId] = useState(0);
   const [showSource, setShowSource] = useState(false);
   const [taste, setTaste] = useState<Taste | null>(() => saved<Taste | null>("taste", null));
@@ -261,6 +291,7 @@ export function App() {
         setBudget(startBudget);
         budgetRef.current = startBudget;
         setPlan(saved<number[]>("plan." + next.profile.steamId, []));
+        setKept(saved<SavedScreen[]>("saved." + key, []));
         setUndo(null);
         setScreens([]);
         const home = ask("");
@@ -296,8 +327,56 @@ export function App() {
   useEffect(() => {
     if (session && budget > 0) save("budget." + session.profile.steamId + "." + session.cc, budget);
   }, [budget, session]);
+  // A budget in one currency means nothing in another, so saved screens belong to one wishlist in one region.
+  useEffect(() => {
+    if (session) save("saved." + session.profile.steamId + "." + session.cc, kept);
+  }, [kept, session]);
+
+  const keep = useCallback((screen: Screen) => {
+    const key = String(Date.now());
+    const entry: SavedScreen = {
+      key,
+      question: screen.question,
+      title: titleOf(screen.program) || screen.question,
+      program: screen.program,
+      state: screen.state,
+      savedAt: Date.now(),
+    };
+    setKept((list) => [entry, ...list].slice(0, MAX_SAVED));
+    patch(screen.id, { savedKey: key });
+  }, [patch]);
+
+  const unkeep = useCallback((key: string) => {
+    setKept((list) => list.filter((entry) => entry.key !== key));
+    setScreens((list) => list.map((s) => (s.savedKey === key ? { ...s, savedKey: undefined, savedAt: undefined } : s)));
+  }, []);
+
+  const reopen = useCallback((entry: SavedScreen) => {
+    const open = screensRef.current.find((s) => s.savedKey === entry.key);
+    if (open) return setActiveId(open.id);
+    const id = nextId.current++;
+    setScreens((list) => [
+      ...list,
+      {
+        id,
+        question: entry.question,
+        program: entry.program,
+        streaming: false,
+        source: "saved",
+        notice: "",
+        error: "",
+        receipts: [],
+        state: entry.state,
+        savedKey: entry.key,
+        savedAt: entry.savedAt,
+      },
+    ]);
+    setActiveId(id);
+  }, []);
 
   const screen = screens.find((s) => s.id === activeId);
+  const screensRef = useRef(screens);
+  screensRef.current = screens;
   const screenRef = useRef<Screen | undefined>(screen);
   screenRef.current = screen;
 
@@ -501,6 +580,35 @@ export function App() {
             </div>
           )}
 
+          {screen && screen.question === "" && kept.length > 0 && (
+            <section className="keptStrip" aria-label="Your saved screens">
+              <h2>
+                Your saved screens <small>They open with today's prices, without asking the model again.</small>
+              </h2>
+              <ul>
+                {kept.map((entry) => (
+                  <li key={entry.key}>
+                    <button type="button" className="keptOpen" onClick={() => reopen(entry)}>
+                      <strong>{entry.title}</strong>
+                      <span>
+                        Saved {ago(entry.savedAt)} · {entry.question}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="keptDrop"
+                      onClick={() => unkeep(entry.key)}
+                      aria-label={"Remove " + entry.title + " from your saved screens"}
+                      title="Remove"
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {screen && (
             <section className={"canvas" + (showSource ? " withSource" : "")} key={screen.id}>
               <div className="rendered">
@@ -537,6 +645,8 @@ export function App() {
                     initialState={screen.streaming ? screen.state : { ...screen.state, $budget: budget }}
                     onStateUpdate={(state) => {
                       patch(screen.id, { state });
+                      if (screen.savedKey)
+                        setKept((list) => list.map((entry) => (entry.key === screen.savedKey ? { ...entry, state } : entry)));
                       if (typeof state.$budget === "number" && state.$budget !== budgetRef.current)
                         setBudget(state.$budget);
                     }}
@@ -546,11 +656,25 @@ export function App() {
                   <span className={"source " + (screen.source ?? "")}>
                     {screen.streaming
                       ? "Writing…"
-                      : screen.source === "model"
-                        ? "Written by " + (health?.model ?? "the model") + " in OpenUI Lang"
-                        : "Built-in planner, in OpenUI Lang"}
+                      : screen.source === "saved"
+                        ? "Saved " + ago(screen.savedAt ?? Date.now()) + ". Reopened with today's prices, no model call."
+                        : screen.source === "model"
+                          ? "Written by " + (health?.model ?? "the model") + " in OpenUI Lang"
+                          : "Built-in planner, in OpenUI Lang"}
                   </span>
                   {screen.notice && <span className="notice">{screen.notice}</span>}
+                  {screen.question !== "" && screen.program && !screen.streaming && !screen.error && (
+                    <button
+                      type="button"
+                      className={"ghost keep" + (screen.savedKey ? " on" : "")}
+                      aria-pressed={!!screen.savedKey}
+                      onClick={() => (screen.savedKey ? unkeep(screen.savedKey) : keep(screen))}
+                      title={screen.savedKey ? "Remove from your saved screens" : "Keep this screen. It opens with today's prices next time."}
+                    >
+                      <Icon name={screen.savedKey ? "check" : "pin"} size={14} />
+                      {screen.savedKey ? "Saved" : "Save screen"}
+                    </button>
+                  )}
                   <button type="button" className="ghost" aria-pressed={showSource} onClick={() => setShowSource((v) => !v)}>
                     {showSource ? "Hide source" : "View source"}
                   </button>
