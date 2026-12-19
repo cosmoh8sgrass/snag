@@ -42,6 +42,10 @@ Tell Snag what you like once: kinds of games, alone or with others, short or lon
 
 ![The taste panel](docs/taste.jpeg)
 
+## Come back to it
+
+Save any screen from its footer. Your saved screens wait on the home screen, in your browser only. Open one tomorrow and it shows tomorrow's prices: the plan refits to them and the verdict's price check is redrawn, with no new model call and no cost. Sliders and filters stay where you left them.
+
 ## How OpenUI does the work
 
 The model does not write chat text. It writes an OpenUI Lang program, and `@openuidev/react-lang` renders it as it streams.
@@ -54,6 +58,7 @@ The model does not write chat text. It writes an OpenUI Lang program, and `@open
 - **One budget everywhere.** `$budget` on a screen and the budget on the receipt are the same number, synced both ways through `initialState` and `onStateUpdate`.
 - **Actions.** Follow-up buttons use `@ToAssistant`. A custom `AddToPlan(appId)` action lets a screen put games in the haul.
 - **A fallback that speaks the same language.** [`worker/planner.ts`](worker/planner.ts) writes OpenUI Lang by rule. It draws the home screen, and it takes over when there is no model key, the visitor is rate limited or the model call fails. The app is never a blank page.
+- **Screens you can keep.** A saved screen is its OpenUI Lang program plus the values of its controls. Reopening it runs the same program against live data, so the components fetch today's numbers themselves.
 - **Every answer is checked before it is kept.** A model answer is parsed with `createParser`; only a complete program with no errors is cached.
 
 "View source" on any screen shows the program behind it:
