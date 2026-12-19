@@ -1,6 +1,5 @@
 import type { ToolSpec } from "@openuidev/lang-core";
 import type { Friend, Game, GiftRow, Session } from "../shared/types.ts";
-import { priceHistory } from "./cheapshark.ts";
 import type { Env } from "./env.ts";
 import { playerVoices, threadAnswers } from "./monid.ts";
 import { findDeals, getGames, getWishlist, moneyFrom, resolveProfile, SteamError, type DealQuery } from "./steam.ts";
@@ -245,11 +244,6 @@ export async function runTool(
       const profile = text(args.profile);
       if (!profile) return { rows: [], friend: null, problem: "" } satisfies FriendResult;
       return friendWishlist(profile.slice(0, 200), shopper);
-    }
-    case "price_history": {
-      const appId = number(args.appId);
-      if (!appId || !Number.isInteger(appId)) throw new ToolError("price_history needs an app id.");
-      return priceHistory(appId);
     }
     default:
       throw new ToolError("Unknown tool: " + name, 404);

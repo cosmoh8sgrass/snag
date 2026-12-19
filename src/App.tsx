@@ -4,6 +4,7 @@ import { isBroad } from "../shared/haul";
 import type { Health, Receipt, Session, Taste } from "../shared/types";
 import { callTool, getGames, getHealth, openSession, streamScreen } from "./lib/api";
 import { formatMoney, timeLeft } from "./lib/format";
+import { priceHistory } from "./lib/prices";
 import { GameStore, HaulContext, type Haul } from "./library/context";
 import { library } from "./library";
 import { Icon } from "./library/parts";
@@ -41,6 +42,11 @@ const FREE_SOURCES: Record<string, { label: string; provider: string }> = {
   find_deals: { label: "Sale search", provider: "Steam" },
   friend_wishlist: { label: "Friend's wishlist", provider: "Steam" },
   price_history: { label: "Lowest recorded price", provider: "CheapShark" },
+};
+
+// Lookups the shopper's browser makes itself: CheapShark refuses requests from Cloudflare's servers.
+const BROWSER_TOOLS: Record<string, (args: Record<string, unknown>) => Promise<unknown>> = {
+  price_history: (args) => priceHistory(Number(args.appId)),
 };
 
 /** Every screen is built on this fetch, whether or not the screen itself asks for it again. */
@@ -299,7 +305,9 @@ export function App() {
     async <T,>(name: string, args: Record<string, unknown>) => {
       if (!shopper) throw new Error("Open a wishlist first.");
       const target = screenRef.current?.id;
-      const result = await callTool<T>(name, args, shopper);
+      const result = (
+        BROWSER_TOOLS[name] ? await BROWSER_TOOLS[name](args) : await callTool<T>(name, args, shopper)
+      ) as T & { receipts?: Receipt[]; notice?: string };
       const free = FREE_SOURCES[name];
       const lines: Receipt[] =
         result.receipts ?? (free ? [{ ...free, endpoint: name, usd: 0, cached: false, monid: false }] : []);

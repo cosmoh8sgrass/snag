@@ -1,4 +1,5 @@
 import type { PriceHistory } from "../shared/types.ts";
+import { CHEAPSHARK, noHistory, toHistory, type CheapSharkGame } from "../shared/history.ts";
 import { cached } from "./cache.ts";
 import { getGames } from "./steam.ts";
 
@@ -15,33 +16,17 @@ async function getJson<T>(url: string): Promise<T> {
 }
 
 /**
- * Lowest recorded price for a Steam app. CheapShark tracks USD only, so the comparison is made
- * against today's US Steam price, never against the visitor's regional price.
+ * Lowest recorded price for a Steam app, for the model to weigh. CheapShark refuses requests from
+ * Cloudflare, so this only answers when the Worker runs elsewhere, such as in local development;
+ * the price check on screen reads it from the shopper's browser instead.
  */
 export async function priceHistory(appId: number): Promise<PriceHistory> {
   const { value } = await cached("history-v2-" + appId, 3600, async () => {
-    const empty: PriceHistory = { appId, lowestUsd: null, lowestDate: null, steamUsd: null, atLowest: false };
-    const matches = await getJson<{ gameID?: string }[]>(
-      "https://www.cheapshark.com/api/1.0/games?steamAppID=" + appId,
-    );
+    const matches = await getJson<{ gameID?: string }[]>(CHEAPSHARK + "games?steamAppID=" + appId);
     const gameId = matches[0]?.gameID;
-    if (!gameId) return empty;
-    const [detail, us] = await Promise.all([
-      getJson<{ cheapestPriceEver?: { price?: string; date?: number } }>(
-        "https://www.cheapshark.com/api/1.0/games?id=" + gameId,
-      ),
-      getGames([appId], "US"),
-    ]);
-    const lowestUsd = detail.cheapestPriceEver?.price ? Number(detail.cheapestPriceEver.price) : null;
-    const steamUsd = us[0]?.priced ? us[0].price : null;
-    return {
-      appId,
-      lowestUsd,
-      lowestDate: detail.cheapestPriceEver?.date ?? null,
-      steamUsd,
-      // A cent of tolerance: stores round the same discount differently.
-      atLowest: lowestUsd !== null && steamUsd !== null && steamUsd <= lowestUsd + 0.01,
-    } satisfies PriceHistory;
+    if (!gameId) return noHistory(appId);
+    const [detail, us] = await Promise.all([getJson<CheapSharkGame>(CHEAPSHARK + "games?id=" + gameId), getGames([appId], "US")]);
+    return toHistory(appId, detail, us[0]?.priced ? us[0].price : null);
   });
   return value;
 }

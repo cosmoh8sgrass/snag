@@ -155,7 +155,7 @@ One Cloudflare Pages project serves the app, and its Worker serves the API. Mode
 - Rate limits are best effort, counted per Cloudflare data centre.
 - Reddit thread quality depends on the game. Small games may have no thread that fits.
 - Price history is in US dollars, whatever the store region.
-- CheapShark refuses requests from Cloudflare, so on the hosted copy the lowest recorded price does not load. Run Snag locally to see it.
+- CheapShark refuses requests from Cloudflare, so the price check reads the record from the shopper's browser. On the hosted copy the model writes its verdict without the record, and the price check beside it still shows the record.
 - Playtime on a haul check is the model's rough estimate, and is labelled that way. The store has no such number.
 - A first-time verdict makes one extra model call for the summary of player answers.
 - Two games count as the same kind when they share one of their two leading Steam tags, so the call is only as good as the tags.
