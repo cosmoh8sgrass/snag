@@ -74,7 +74,7 @@ export async function playerTake(
   // Two comments are not a pattern; show them as they are.
   if (!env.LLM_API_KEY || !thread.game || voices.length < 3) return { take: null, receipts: [] };
   const key = "take-v1-" + thread.url.toLowerCase() + "|" + thread.topic.toLowerCase();
-  const { value, hit } = await shared(
+  const { value, hit, ms } = await shared(
     env,
     key,
     WEEK,
@@ -92,7 +92,7 @@ export async function playerTake(
   return {
     take: value,
     receipts: value
-      ? [{ label: "Summary of the answers", provider: env.LLM_MODEL, endpoint: "", usd: 0, cached: hit, monid: false }]
+      ? [{ label: "Summary of the answers", provider: env.LLM_MODEL, endpoint: "", usd: 0, cached: hit, monid: false, ms }]
       : [],
   };
 }

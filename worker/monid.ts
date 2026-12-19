@@ -195,7 +195,7 @@ export async function playerVoices(
   if (!env.MONID_API_KEY) return { rows: [], receipts: [], notice: NO_KEY };
   const name = spokenNames(game.slice(0, 120))[0];
   const query = ('"' + name + '" ' + topic).trim().slice(0, 160);
-  const { value, hit } = await shared(env, "threads-v5-" + query.toLowerCase(), WEEK, async () => {
+  const { value, hit, ms } = await shared(env, "threads-v5-" + query.toLowerCase(), WEEK, async () => {
     const [{ output, usd }, listed] = await Promise.all([
       run(env, {
         ...SEARCH,
@@ -211,7 +211,7 @@ export async function playerVoices(
   return {
     rows: value.rows,
     // A cached answer was paid for once; showing it again costs nothing.
-    receipts: [{ label: "Reddit threads: " + name + (topic ? " · " + topic : ""), ...SEARCH, usd: hit ? 0 : value.usd, cached: hit, monid: true }],
+    receipts: [{ label: "Reddit threads: " + name + (topic ? " · " + topic : ""), ...SEARCH, usd: hit ? 0 : value.usd, cached: hit, monid: true, ms }],
   };
 }
 
@@ -272,7 +272,7 @@ export async function threadAnswers(
 ): Promise<{ rows: Voice[]; receipts: Receipt[]; notice?: string }> {
   if (!env.MONID_API_KEY) return { rows: [], receipts: [], notice: NO_KEY };
   if (!THREAD_URL.test(url)) throw new MonidError("That is not a Reddit thread link.");
-  const { value, hit } = await shared(env, "answers-v4-" + url.toLowerCase(), WEEK, async () => {
+  const { value, hit, ms } = await shared(env, "answers-v4-" + url.toLowerCase(), WEEK, async () => {
     const { output, usd } = await run(env, {
       ...POST,
       input: { queryParams: { url, limit: 30 } },
@@ -284,6 +284,6 @@ export async function threadAnswers(
   });
   return {
     rows: value.rows,
-    receipts: [{ label: "Answers in the top thread", ...POST, usd: hit ? 0 : value.usd, cached: hit, monid: true }],
+    receipts: [{ label: "Answers in the top thread", ...POST, usd: hit ? 0 : value.usd, cached: hit, monid: true, ms }],
   };
 }

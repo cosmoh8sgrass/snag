@@ -50,24 +50,28 @@ export async function shared<T>(
   ttlSeconds: number,
   load: () => Promise<T>,
   worthKeeping: (value: T) => boolean = () => true,
-): Promise<{ value: T; hit: boolean }> {
+): Promise<{ value: T; hit: boolean; ms: number }> {
+  // The receipt shows how long each lookup took, so the shopper can see a stored answer is instant.
+  const started = Date.now();
   const request = new Request("https://cache.haul.internal/" + encodeURIComponent(key));
   const local = await caches.default.match(request);
-  if (local) return { value: (await local.json()) as T, hit: true };
+  if (local) return { value: (await local.json()) as T, hit: true, ms: Date.now() - started };
   // KV keys are capped at 512 bytes, and a thread link or a question can be long.
   const kvKey = "lookup/" + (await digest(key));
   const stored = await env.SCREENS.get<T>(kvKey, "json").catch(() => null);
   if (stored !== null) {
+    const ms = Date.now() - started;
     await keepLocal(request, stored, ttlSeconds);
-    return { value: stored, hit: true };
+    return { value: stored, hit: true, ms };
   }
   const value = await load();
-  if (!worthKeeping(value)) return { value, hit: false };
+  const ms = Date.now() - started;
+  if (!worthKeeping(value)) return { value, hit: false, ms };
   await Promise.all([
     keepLocal(request, value, ttlSeconds),
     env.SCREENS.put(kvKey, JSON.stringify(value), { expirationTtl: ttlSeconds }).catch((error) => {
       console.error("shared: KV write failed", String(error));
     }),
   ]);
-  return { value, hit: false };
+  return { value, hit: false, ms };
 }

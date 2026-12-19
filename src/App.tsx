@@ -18,12 +18,40 @@ type Screen = {
   notice: string;
   error: string;
   receipts: Receipt[];
+  /** Lookups still on their way. The receipt shows them as they run. */
+  running: Running[];
   /** $variables the shopper changed, so a follow-up knows what they are looking at. */
   state: Record<string, unknown>;
   /** Set once the shopper saves the screen, or when it was reopened from their saved screens. */
   savedKey?: string;
   savedAt?: number;
 };
+
+type Running = { id: number; label: string; via: string; started: number };
+
+/** What the receipt says while a lookup runs, before its own line with the cost arrives. */
+const RUNNING: Record<string, { label: string; via: string }> = {
+  player_voices: { label: "Searching Reddit", via: "Monid · scrapecreators /reddit/search" },
+  thread_answers: { label: "Reading the top thread", via: "Monid · litescrape /reddit/post" },
+  thread_take: { label: "Summing up the answers", via: "the model" },
+  review_videos: { label: "Searching YouTube reviews", via: "Monid · litescrape /youtube/search" },
+  video_moments: { label: "Reading the review", via: "Monid · mrscraper /youtube/transcript" },
+  find_deals: { label: "Searching the sale", via: "Steam" },
+  friend_wishlist: { label: "Opening the friend's wishlist", via: "Steam" },
+  price_history: { label: "Lowest recorded price", via: "CheapShark" },
+};
+
+const took = (ms: number) => (ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(1) + " s");
+
+/** Seconds since a lookup started, counting up while it runs. */
+function Elapsed({ since }: { since: number }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 100);
+    return () => clearInterval(timer);
+  }, []);
+  return <>{((now - since) / 1000).toFixed(1)} s</>;
+}
 
 /** A screen the shopper kept. Its program is replayed against live data, so the model does not write it again. */
 type SavedScreen = {
@@ -171,6 +199,7 @@ export function App() {
   const tasteRef = useRef(taste);
   tasteRef.current = taste;
   const nextId = useRef(1);
+  const nextRun = useRef(1);
   const stream = useRef<AbortController | null>(null);
   const sessionRef = useRef<Session | null>(null);
   sessionRef.current = session;
@@ -234,6 +263,7 @@ export function App() {
         notice: "",
         error: "",
         receipts: [],
+        running: [],
         state: {},
       };
       setScreens((list) => {
@@ -366,6 +396,7 @@ export function App() {
         notice: "",
         error: "",
         receipts: [],
+        running: [],
         state: entry.state,
         savedKey: entry.key,
         savedAt: entry.savedAt,
@@ -384,12 +415,25 @@ export function App() {
     async <T,>(name: string, args: Record<string, unknown>) => {
       if (!shopper) throw new Error("Open a wishlist first.");
       const target = screenRef.current?.id;
-      const result = (
-        BROWSER_TOOLS[name] ? await BROWSER_TOOLS[name](args) : await callTool<T>(name, args, shopper)
-      ) as T & { receipts?: Receipt[]; notice?: string };
+      const step = RUNNING[name];
+      const run = { id: nextRun.current++, ...step, started: Date.now() };
+      if (step && target !== undefined) patch(target, (s) => ({ running: [...s.running, run] }));
+      const done = () => {
+        if (step && target !== undefined) patch(target, (s) => ({ running: s.running.filter((r) => r.id !== run.id) }));
+      };
+      let result: T & { receipts?: Receipt[]; notice?: string };
+      try {
+        result = (
+          BROWSER_TOOLS[name] ? await BROWSER_TOOLS[name](args) : await callTool<T>(name, args, shopper)
+        ) as T & { receipts?: Receipt[]; notice?: string };
+      } catch (error) {
+        done();
+        throw error;
+      }
       const free = FREE_SOURCES[name];
       const lines: Receipt[] =
-        result.receipts ?? (free ? [{ ...free, endpoint: name, usd: 0, cached: false, monid: false }] : []);
+        result.receipts ??
+        (free ? [{ ...free, endpoint: name, usd: 0, cached: false, monid: false, ms: Date.now() - run.started }] : []);
       if (target !== undefined && lines.length)
         patch(target, (s) => ({
           // The same lookup re-run by a filter is one line on the receipt, not twenty. If the screen
@@ -399,6 +443,7 @@ export function App() {
             ...lines.map((l) => s.receipts.find((r) => r.label === l.label && r.usd > 0 && l.usd === 0) ?? l),
           ],
         }));
+      done();
       if (result.notice && target !== undefined) patch(target, { notice: result.notice });
       return result;
     },
@@ -504,6 +549,8 @@ export function App() {
   const savedAmount = planGames.reduce((sum, g) => sum + g.saving, 0);
   const starters = Object.values(starterQuestions(session, budget)).filter(Boolean);
   const paid = screen?.receipts.reduce((sum, r) => sum + r.usd, 0) ?? 0;
+  const monidCalls = screen?.receipts.filter((r) => r.monid).length ?? 0;
+  const monidCached = screen?.receipts.filter((r) => r.monid && r.cached).length ?? 0;
 
   return (
     <HaulContext.Provider value={haul}>
@@ -774,16 +821,38 @@ export function App() {
             )}
 
             <h2 className="second">Data receipt</h2>
-            <p className="paperNote">Where this screen's numbers came from, and what they cost.</p>
+            <p className="paperNote">Every lookup behind this screen as it runs: where the numbers came from, how long each took, what it cost.</p>
             {screen && (
-              <ul className="lines">
+              <ul className="lines trace">
                 {[BASE_RECEIPT, ...screen.receipts].map((r) => (
                   <li key={r.label}>
                     <span>
                       {r.label}
-                      <small>{r.monid ? "Monid · " + r.provider + " " + r.endpoint : r.provider}</small>
+                      <small>
+                        {r.monid ? "Monid · " + r.provider + " " + r.endpoint : r.provider}
+                        {r.ms !== undefined && (
+                          <>
+                            {" · "}
+                            <span className="took">{took(r.ms)}</span>
+                          </>
+                        )}
+                      </small>
                     </span>
                     <span>{r.usd > 0 ? usd(r.usd) : r.cached ? "cached" : "free"}</span>
+                  </li>
+                ))}
+                {screen.running.map((r) => (
+                  <li key={"run" + r.id} className="running">
+                    <span>
+                      {r.label}…
+                      <small>
+                        {r.via} ·{" "}
+                        <span className="took">
+                          <Elapsed since={r.started} />
+                        </span>
+                      </small>
+                    </span>
+                    <span className="pulse" aria-label="Running" />
                   </li>
                 ))}
               </ul>
@@ -793,6 +862,15 @@ export function App() {
                 <dt>This screen</dt>
                 <dd>{paid > 0 ? usd(paid) : "free"}</dd>
               </div>
+              {monidCalls > 0 && (
+                <div>
+                  <dt>Monid lookups</dt>
+                  <dd>
+                    {monidCalls}
+                    {monidCached > 0 && " · " + monidCached + " cached"}
+                  </dd>
+                </div>
+              )}
             </dl>
           </div>
         </aside>

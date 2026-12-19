@@ -2029,6 +2029,41 @@ input[type="range"] {
   font-size: 11px;
 }
 
+.trace small {
+  font-variant-numeric: tabular-nums;
+}
+
+.trace .took {
+  white-space: nowrap;
+}
+
+.trace .running {
+  color: var(--ink-soft);
+}
+
+.trace .pulse {
+  flex: none;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2f7d4f;
+  animation: pulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes pulse {
+  from {
+    opacity: 0.25;
+    transform: scale(0.7);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trace .pulse {
+    animation: none;
+  }
+}
+
 .lines button {
   padding: 0 4px;
   border: 0;
