@@ -159,6 +159,7 @@ const DealGrid = defineComponent({
             <CardSkeleton />
             <CardSkeleton />
             <CardSkeleton />
+            <CardSkeleton />
           </div>
         );
       return <p className="empty">{props.empty ?? "Nothing matches."}</p>;
@@ -437,7 +438,12 @@ const Verdict = defineComponent({
     if (!game) return <div className="verdict bone tall" />;
     return (
       <section className={"verdict " + props.call}>
-        {game.image && <img src={game.image} alt="" loading="lazy" />}
+        {game.image && (
+          // Store art is wide and the card is tall, so the art sits whole on a blurred copy of itself.
+          <div className="verdictArt" style={{ ["--art" as string]: 'url("' + game.image + '")' }}>
+            <img src={game.image} alt="" loading="lazy" />
+          </div>
+        )}
         <div className="verdictBody">
           <span className="call">{props.call}</span>
           <h2>{props.headline}</h2>
@@ -891,13 +897,32 @@ const FriendPicker = defineComponent({
     const loading = useIsQueryLoading();
     const current = typeof field.value === "string" ? field.value : "";
     const [draft, setDraft] = useState(current === "sample" ? "" : current);
+    const [changing, setChanging] = useState(false);
     const friend = isFriend(props.friend) ? props.friend : null;
+    // Once a friend is found the box steps aside, so their games start higher on the page.
+    if (friend && !changing)
+      return (
+        <section className="friend">
+          <p className="friendFound">
+            {friend.avatar && <img src={friend.avatar} alt="" />}
+            <span>
+              <b>{friend.name}</b> wants {friend.total} {friend.total === 1 ? "game" : "games"}, and {friend.onSale}{" "}
+              {friend.onSale === 1 ? "is" : "are"} on sale now.
+            </span>
+            <button type="button" className="ghost" onClick={() => setChanging(true)}>
+              Change friend
+            </button>
+          </p>
+        </section>
+      );
     return (
       <section className="friend">
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (draft.trim()) field.setValue(draft.trim());
+            if (!draft.trim()) return;
+            field.setValue(draft.trim());
+            setChanging(false);
           }}
         >
           <label htmlFor="friend-profile">{props.label}</label>
@@ -917,13 +942,9 @@ const FriendPicker = defineComponent({
           </div>
         </form>
         {friend ? (
-          <p className="friendFound">
-            {friend.avatar && <img src={friend.avatar} alt="" />}
-            <span>
-              <b>{friend.name}</b> wants {friend.total} {friend.total === 1 ? "game" : "games"}, and {friend.onSale}{" "}
-              {friend.onSale === 1 ? "is" : "are"} on sale now.
-            </span>
-          </p>
+          <button type="button" className="ghost" onClick={() => setChanging(false)}>
+            Keep {friend.name}
+          </button>
         ) : props.problem ? (
           <p className="failure" role="alert">
             {props.problem}
@@ -936,6 +957,7 @@ const FriendPicker = defineComponent({
               onClick={() => {
                 setDraft("");
                 field.setValue("sample");
+                setChanging(false);
               }}
             >
               No link handy? Try a sample friend <Icon name="arrow" size={14} />
@@ -978,6 +1000,10 @@ const Slider = defineComponent({
           value={value}
           onChange={(event) => field.setValue(Number(event.target.value))}
         />
+        <span className="scale" aria-hidden="true">
+          <i>{formatValue(props.min, props.format, money)}</i>
+          <i>{formatValue(props.max, props.format, money)}</i>
+        </span>
       </label>
     );
   },

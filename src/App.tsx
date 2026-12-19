@@ -238,7 +238,7 @@ export function App() {
   );
 
   const open = useCallback(
-    async (profile: string | null, cc: string | null) => {
+    async (profile: string | null, cc: string | null, first?: StarterKind) => {
       setOpening(true);
       setOpenError("");
       try {
@@ -257,7 +257,10 @@ export function App() {
         setPlan(saved<number[]>("plan." + next.profile.steamId, []));
         setUndo(null);
         setScreens([]);
-        void ask("");
+        const home = ask("");
+        const question = first && starterQuestions(next, startBudget)[first];
+        // The home screen is laid out first, so it stays the first tab behind the answer.
+        if (question) void home.then(() => ask(question));
       } catch (error) {
         setOpenError(error instanceof Error ? error.message : "Could not open that wishlist.");
       } finally {
@@ -404,14 +407,14 @@ export function App() {
       <Onboarding
         opening={opening}
         error={openError}
-        onOpen={(profile) => open(profile, saved<string | null>("cc", null))}
+        onOpen={(profile, first) => open(profile, saved<string | null>("cc", null), first)}
       />
     );
 
   const planGames = plan.map((id) => store.get(id)).filter((g) => !!g);
   const spent = planGames.reduce((sum, g) => sum + (g.priced ? g.price : 0), 0);
   const savedAmount = planGames.reduce((sum, g) => sum + g.saving, 0);
-  const starters = starterQuestions(session, budget);
+  const starters = Object.values(starterQuestions(session, budget)).filter(Boolean);
   const paid = screen?.receipts.reduce((sum, r) => sum + r.usd, 0) ?? 0;
 
   return (
@@ -520,6 +523,7 @@ export function App() {
                     isStreaming={screen.streaming}
                     toolProvider={toolProvider}
                     onAction={onAction}
+                    queryLoader={<div className="loadBar" role="status" aria-label="Loading data" />}
                     // One budget everywhere: the rail's number is what every screen's $budget starts from.
                     initialState={screen.streaming ? screen.state : { ...screen.state, $budget: budget }}
                     onStateUpdate={(state) => {
@@ -685,16 +689,19 @@ export function App() {
   );
 }
 
-function starterQuestions(session: Session, budget: number): string[] {
+type StarterKind = "budget" | "verdict" | "compare" | "deals" | "gift";
+
+/** Questions that fit this wishlist. One is empty when the wishlist has no game to ask it about. */
+function starterQuestions(session: Session, budget: number): Record<StarterKind, string> {
   const onSale = session.games.filter((g) => g.discount > 0 && g.priced);
   const [first, second] = [...onSale].sort((a, b) => b.reviewCount - a.reviewCount);
-  return [
-    "What should I buy with " + formatMoney(budget, session.money) + "?",
-    first ? "Is " + first.name + " worth it?" : "",
-    first && second ? "Compare " + first.name + " vs " + second.name : "",
-    "Find co-op games under " + formatMoney(Math.max(Math.round(budget / 4), 1), session.money),
-    "Pick a gift for a friend",
-  ].filter(Boolean);
+  return {
+    budget: "What should I buy with " + formatMoney(budget, session.money) + "?",
+    verdict: first ? "Is " + first.name + " worth it?" : "",
+    compare: first && second ? "Compare " + first.name + " vs " + second.name : "",
+    deals: "Find co-op games under " + formatMoney(Math.max(Math.round(budget / 4), 1), session.money),
+    gift: "Pick a gift for a friend",
+  };
 }
 
 function Choice<T extends string>(props: { legend: string; options: [T, string][]; value: T; onPick: (value: T) => void }) {
@@ -738,6 +745,9 @@ function TastePanel(props: {
         aria-labelledby="taste-title"
         onClick={(event) => event.stopPropagation()}
       >
+        <button type="button" className="close" aria-label="Close" onClick={props.onClose}>
+          ×
+        </button>
         <h2 id="taste-title">What do you like to play?</h2>
         <p>Every answer is ranked with this. It is kept in this browser, nowhere else.</p>
         <fieldset>
@@ -861,7 +871,159 @@ function AskBar(props: {
   );
 }
 
-function Onboarding(props: { opening: boolean; error: string; onOpen: (profile: string | null) => void }) {
+const PEEKS: { kind: StarterKind; ask: string }[] = [
+  { kind: "budget", ask: "What should I buy with $60?" },
+  { kind: "verdict", ask: "Is Terraria worth it?" },
+  { kind: "compare", ask: "Compare Terraria vs Cyberpunk 2077" },
+];
+
+/** A small picture of the product on the welcome page: a question is typed, and a screen answers it. */
+function Peek(props: { disabled: boolean; onTry: (kind: StarterKind) => void }) {
+  const still = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
+  const [at, setAt] = useState(0);
+  const [typed, setTyped] = useState(still ? 999 : 0);
+  const [held, setHeld] = useState(false);
+  const peek = PEEKS[at];
+  const ready = typed >= peek.ask.length;
+  useEffect(() => {
+    if (still || (ready && held)) return;
+    const timer = setTimeout(
+      () => {
+        if (!ready) return setTyped((n) => n + 1);
+        setAt((at + 1) % PEEKS.length);
+        setTyped(0);
+      },
+      ready ? 4600 : 30,
+    );
+    return () => clearTimeout(timer);
+  }, [at, held, ready, still, typed]);
+  return (
+    <aside
+      className="peek"
+      aria-label="Example answers"
+      onMouseEnter={() => setHeld(true)}
+      onMouseLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={() => setHeld(false)}
+    >
+      <p className="peekAsk" aria-hidden="true">
+        <span>
+          {peek.ask.slice(0, typed)}
+          {!ready && <i />}
+        </span>
+        <b>
+          Ask <Icon name="arrow" size={12} />
+        </b>
+      </p>
+      <div className="peekScreen" key={at + (ready ? "r" : "w")} aria-hidden="true">
+        {!ready ? (
+          <>
+            <div className="bone title" />
+            <div className="bone" />
+            <div className="bone tall" />
+          </>
+        ) : peek.kind === "budget" ? (
+          <>
+            <h3>Your $60 plan</h3>
+            <div className="peekSlider">
+              <span>
+                Budget <b>$60</b>
+              </span>
+              <i />
+            </div>
+            <ul className="peekLines">
+              {[["Sekiro: Shadows Die Twice", "$29.99"], ["Outer Wilds", "$12.49"], ["Hades", "$6.24"], ["Celeste", "$4.99"]].map(
+                ([name, price]) => (
+                  <li key={name}>
+                    <i />
+                    <span>{name}</span>
+                    <b>{price}</b>
+                  </li>
+                ),
+              )}
+            </ul>
+            <p className="peekTotal">
+              <span>
+                <b>$53.71</b> on 4 games · $6.29 left
+              </span>
+              <em>Add to my haul</em>
+            </p>
+          </>
+        ) : peek.kind === "verdict" ? (
+          <>
+            <h3>Buy Terraria now</h3>
+            <p className="peekCall">
+              <em>Buy</em> As cheap as it gets today
+            </p>
+            <div className="peekBars">
+              <span>Steam today</span>
+              <i style={{ width: "100%" }} />
+              <b>$4.99</b>
+              <span>Lowest on record</span>
+              <i className="low" style={{ width: "40%" }} />
+              <b>$1.99</b>
+            </div>
+            <div className="peekTake">
+              <p>
+                <b>Reasons to buy</b> Cheap, and thousands of hours of play.
+              </p>
+              <p className="wait">
+                <b>Reasons to wait</b> The early game explains little.
+              </p>
+            </div>
+          </>
+        ) : (
+          <>
+            <h3>Terraria vs Cyberpunk 2077</h3>
+            <div className="peekTable">
+              <span />
+              <b>Terraria</b>
+              <b>Cyberpunk 2077</b>
+              <span>Price now</span>
+              <i className="win">$4.99</i>
+              <i>$17.99</i>
+              <span>Reviews</span>
+              <i className="win">97%</i>
+              <i>87%</i>
+              <span>Steam Deck</span>
+              <i>Verified</i>
+              <i>Verified</i>
+              <span>Length</span>
+              <i>Endless sandbox</i>
+              <i>Long story</i>
+            </div>
+          </>
+        )}
+      </div>
+      <div className="peekFoot">
+        <div className="peekDots">
+          {PEEKS.map((other, i) => (
+            <button
+              type="button"
+              key={other.kind}
+              aria-label={"Show the example: " + other.ask}
+              aria-current={i === at}
+              onClick={() => {
+                setAt(i);
+                setTyped(still ? 999 : 0);
+              }}
+            />
+          ))}
+        </div>
+        <button type="button" className="ghost" disabled={props.disabled} onClick={() => props.onTry(peek.kind)}>
+          Ask this on a sample wishlist <Icon name="arrow" size={14} />
+        </button>
+      </div>
+      <small>An example. Your screens are built from live Steam prices.</small>
+    </aside>
+  );
+}
+
+function Onboarding(props: {
+  opening: boolean;
+  error: string;
+  onOpen: (profile: string | null, first?: StarterKind) => void;
+}) {
   const [profile, setProfile] = useState(() => saved<string | null>("profile", null) ?? "");
   return (
     <div className="onboard">
@@ -905,6 +1067,7 @@ function Onboarding(props: { opening: boolean; error: string; onOpen: (profile: 
           No Steam account handy? Try a sample wishlist <Icon name="arrow" size={14} />
         </button>
       </div>
+      <Peek disabled={props.opening} onTry={(kind) => props.onOpen(null, kind)} />
     </div>
   );
 }
