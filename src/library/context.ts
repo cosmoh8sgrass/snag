@@ -101,6 +101,9 @@ export type Haul = {
 
 export const HaulContext = createContext<Haul | null>(null);
 
+/** Opens what players say about a game, from any card on the screen. Null outside a screen. */
+export const PlayersContext = createContext<((game: Game) => void) | null>(null);
+
 export function useHaul(): Haul {
   const haul = useContext(HaulContext);
   if (!haul) throw new Error("Haul components must render inside HaulContext.");

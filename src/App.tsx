@@ -713,7 +713,7 @@ export function App() {
                   </span>
                   {screen.notice && <span className="notice">{screen.notice}</span>}
                   {screen.program && !screen.streaming && !screen.error && (
-                    <span className="hint">Tap any number to see where it came from.</span>
+                    <span className="hint">Tap any number to see where it came from, or a card's speech bubble for what players say.</span>
                   )}
                   {screen.question !== "" && screen.program && !screen.streaming && !screen.error && (
                     <button

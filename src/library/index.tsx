@@ -11,12 +11,13 @@ import {
   useTriggerAction,
 } from "@openuidev/react-lang";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { z } from "zod/v4";
 import { fit } from "../../shared/fit";
 import { kindOf, overlaps } from "../../shared/haul";
 import type { Friend, Game, Moment, PriceHistory, Take, Thread, Video, Voice } from "../../shared/types";
 import { compactCount, formatMoney, formatValue, shortDate } from "../lib/format";
-import { useGame, useHaul } from "./context";
+import { PlayersContext, useGame, useHaul } from "./context";
 import { CardSkeleton, GameCard, Icon, PlanButton, PriceTag, ReviewChip } from "./parts";
 import { findWhere, TAPPABLE, WhereCard, whereNote, type WhereTarget } from "./where";
 
@@ -564,131 +565,221 @@ function TakeColumn({ side, points }: { side: "buy" | "wait"; points: Take["buy"
   );
 }
 
+/**
+ * Reddit threads about a game: the top one is opened, its answers summed up as reasons to buy and
+ * to wait, with the comments behind them. Quotes shows it in a screen, and any game card in a panel.
+ */
+function ThreadView(props: {
+  title: string;
+  threads: Thread[];
+  empty?: string;
+  /** The search for threads is still running. */
+  searching: boolean;
+  /** Hold off opening the top thread, while a half-written screen may still change it. */
+  waiting: boolean;
+  refreshing: boolean;
+}) {
+  const { tool } = useHaul();
+  const threads = props.threads;
+  const top = threads[0];
+  const [answers, setAnswers] = useState<Voice[] | "failed" | null>(null);
+  const [take, setTake] = useState<Take | "pending" | null>(null);
+  const topUrl = top?.url;
+  const game = top?.game ?? "";
+  const topic = top?.topic ?? "";
+  useEffect(() => {
+    if (props.waiting || !topUrl) return;
+    let live = true;
+    setAnswers(null);
+    setTake(null);
+    tool<{ rows: Voice[] }>("thread_answers", { url: topUrl }).then(
+      (result) => {
+        if (!live) return;
+        const rows = result.rows ?? [];
+        setAnswers(rows);
+        // Two comments are not a pattern worth summing up.
+        if (!game || rows.length < 3) return;
+        setTake("pending");
+        tool<{ take: Take | null }>("thread_take", { url: topUrl, game, topic }).then(
+          (summed) => live && setTake(summed.take ?? null),
+          () => live && setTake(null),
+        );
+      },
+      () => live && setAnswers("failed"),
+    );
+    return () => {
+      live = false;
+    };
+  }, [topUrl, game, topic, props.waiting, tool]);
+
+  if (!top)
+    return (
+      <section className="quotes">
+        <h2>{props.title}</h2>
+        {props.searching ? (
+          <>
+            <p className="quoteStatus">Searching Reddit through Monid…</p>
+            <div className="quoteWall">
+              <div className="bone tall" />
+              <div className="bone tall" />
+            </div>
+          </>
+        ) : (
+          <p className="empty">{props.empty ?? "No player threads found for this."}</p>
+        )}
+      </section>
+    );
+
+  // When the thread cannot be read, the opening posts of the threads are still players talking.
+  const fallback = threads.filter((thread) => thread.text.length >= 80);
+  const quotes = Array.isArray(answers) && answers.length ? answers : answers === null ? [] : fallback;
+  const others = threads.slice(1, 4);
+  return (
+    <section className="quotes">
+      <h2>{props.title}</h2>
+      <p className="quoteStatus">
+        <a href={top.url} target="_blank" rel="noreferrer">
+          “{top.title}”
+        </a>{" "}
+        · {top.source} · {compactCount(top.replies)} replies
+      </p>
+      {answers === null ? (
+        <div className="quoteWall">
+          <div className="bone tall" />
+          <div className="bone tall" />
+        </div>
+      ) : (
+        <>
+          {take === "pending" && (
+            <div className="take" role="status" aria-label="Summing up the answers">
+              <div className="bone tall" />
+              <div className="bone tall" />
+              <small>Summing up what these players said…</small>
+            </div>
+          )}
+          {take && take !== "pending" && (
+            <div className="take">
+              <TakeColumn side="buy" points={take.buy} />
+              <TakeColumn side="wait" points={take.wait} />
+              <small>
+                Summed up from {quotes.length} answers in this thread. Each point links to the comment it comes from.
+              </small>
+            </div>
+          )}
+          {take && quotes.length > 0 && <h3 className="quoteSub">In their words</h3>}
+          <div className={"quoteWall" + (props.refreshing ? " refreshing" : "")}>
+            {quotes.slice(0, take && take !== "pending" ? 4 : 6).map((voice, i) => (
+              <blockquote key={i + voice.url}>
+                <p>{voice.text}</p>
+                <footer>
+                  <a href={voice.url} target="_blank" rel="noreferrer">
+                    {voice.author} · {voice.source} <Icon name="out" size={12} />
+                  </a>
+                </footer>
+              </blockquote>
+            ))}
+          </div>
+        </>
+      )}
+      {others.length > 0 && (
+        <ul className="threads">
+          {others.map((thread) => (
+            <li key={thread.url}>
+              <a href={thread.url} target="_blank" rel="noreferrer">
+                {thread.title}
+              </a>
+              <span>
+                {thread.source} · {compactCount(thread.replies)} replies
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** What players say about any game on a card, with no model call: one Monid search, then its top thread. */
+function PlayersPanel({ game, onClose }: { game: Game; onClose: () => void }) {
+  const { tool } = useHaul();
+  const panel = useRef<HTMLElement>(null);
+  const [threads, setThreads] = useState<Thread[] | "failed" | null>(null);
+  useEffect(() => {
+    let live = true;
+    setThreads(null);
+    tool<{ rows: Thread[] }>("player_voices", { game: game.name, topic: "worth it" }).then(
+      (result) => live && setThreads((result.rows ?? []).filter(isThread)),
+      () => live && setThreads("failed"),
+    );
+    return () => {
+      live = false;
+    };
+  }, [game.name, tool]);
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    const away = (event: PointerEvent) => {
+      const target = event.target as Element;
+      // Another card's button opens its own game; the receipt can be read while this stays open.
+      if (!panel.current?.contains(target) && !target.closest?.(".playersButton, .rail")) onClose();
+    };
+    window.addEventListener("keydown", key, true);
+    document.addEventListener("pointerdown", away, true);
+    panel.current?.focus({ preventScroll: true });
+    return () => {
+      window.removeEventListener("keydown", key, true);
+      document.removeEventListener("pointerdown", away, true);
+    };
+  }, [onClose]);
+  return createPortal(
+    <aside ref={panel} className="playersPanel" role="dialog" aria-label={"What players say about " + game.name} tabIndex={-1}>
+      <header>
+        {game.capsule && <img src={game.capsule} alt="" />}
+        <div>
+          <small>What players say</small>
+          <h2>{game.name}</h2>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close">
+          ×
+        </button>
+      </header>
+      {threads === "failed" ? (
+        <p className="note info">Reddit could not be searched right now. Try again in a moment.</p>
+      ) : (
+        <ThreadView
+          title="On Reddit"
+          threads={threads ?? []}
+          empty={"No recent Reddit threads about " + game.name + "."}
+          searching={threads === null}
+          waiting={false}
+          refreshing={false}
+        />
+      )}
+      <p className="panelNote">Found and read through Monid. Each lookup shows on the Data receipt as it runs.</p>
+    </aside>,
+    document.body,
+  );
+}
+
 const Quotes = defineComponent({
   name: "Quotes",
   description:
     "What real players wrote on Reddit. rows come from the player_voices Query; the component opens the top thread, sums the answers up as reasons to buy and reasons to wait, and shows the comments behind them. Never write quotes or a summary yourself.",
   props: z.object({ title: z.string(), rows: Rows, empty: z.string().optional() }),
   component: function Quotes({ props }) {
-    const { tool } = useHaul();
     const loading = useIsQueryLoading();
     const streaming = useIsStreaming();
     const threads = (Array.isArray(props.rows) ? props.rows : []).filter(isThread);
-    const top = threads[0];
-    const [answers, setAnswers] = useState<Voice[] | "failed" | null>(null);
-    const [take, setTake] = useState<Take | "pending" | null>(null);
-    const topUrl = top?.url;
-    const game = top?.game ?? "";
-    const topic = top?.topic ?? "";
-    useEffect(() => {
-      if (streaming || !topUrl) return;
-      let live = true;
-      setAnswers(null);
-      setTake(null);
-      tool<{ rows: Voice[] }>("thread_answers", { url: topUrl }).then(
-        (result) => {
-          if (!live) return;
-          const rows = result.rows ?? [];
-          setAnswers(rows);
-          // Two comments are not a pattern worth summing up.
-          if (!game || rows.length < 3) return;
-          setTake("pending");
-          tool<{ take: Take | null }>("thread_take", { url: topUrl, game, topic }).then(
-            (summed) => live && setTake(summed.take ?? null),
-            () => live && setTake(null),
-          );
-        },
-        () => live && setAnswers("failed"),
-      );
-      return () => {
-        live = false;
-      };
-    }, [topUrl, game, topic, streaming, tool]);
-
-    if (!top)
-      return (
-        <section className="quotes">
-          <h2>{props.title}</h2>
-          {loading || streaming ? (
-            <>
-              <p className="quoteStatus">Searching Reddit through Monid…</p>
-              <div className="quoteWall">
-                <div className="bone tall" />
-                <div className="bone tall" />
-              </div>
-            </>
-          ) : (
-            <p className="empty">{props.empty ?? "No player threads found for this."}</p>
-          )}
-        </section>
-      );
-
-    // When the thread cannot be read, the opening posts of the threads are still players talking.
-    const fallback = threads.filter((thread) => thread.text.length >= 80);
-    const quotes = Array.isArray(answers) && answers.length ? answers : answers === null ? [] : fallback;
-    const others = threads.slice(1, 4);
     return (
-      <section className="quotes">
-        <h2>{props.title}</h2>
-        <p className="quoteStatus">
-          <a href={top.url} target="_blank" rel="noreferrer">
-            “{top.title}”
-          </a>{" "}
-          · {top.source} · {compactCount(top.replies)} replies
-        </p>
-        {answers === null ? (
-          <div className="quoteWall">
-            <div className="bone tall" />
-            <div className="bone tall" />
-          </div>
-        ) : (
-          <>
-            {take === "pending" && (
-              <div className="take" role="status" aria-label="Summing up the answers">
-                <div className="bone tall" />
-                <div className="bone tall" />
-                <small>Summing up what these players said…</small>
-              </div>
-            )}
-            {take && take !== "pending" && (
-              <div className="take">
-                <TakeColumn side="buy" points={take.buy} />
-                <TakeColumn side="wait" points={take.wait} />
-                <small>
-                  Summed up from {quotes.length} answers in this thread. Each point links to the comment it comes from.
-                </small>
-              </div>
-            )}
-            {take && quotes.length > 0 && <h3 className="quoteSub">In their words</h3>}
-            <div className={"quoteWall" + (loading ? " refreshing" : "")}>
-              {quotes.slice(0, take && take !== "pending" ? 4 : 6).map((voice, i) => (
-                <blockquote key={i + voice.url}>
-                  <p>{voice.text}</p>
-                  <footer>
-                    <a href={voice.url} target="_blank" rel="noreferrer">
-                      {voice.author} · {voice.source} <Icon name="out" size={12} />
-                    </a>
-                  </footer>
-                </blockquote>
-              ))}
-            </div>
-          </>
-        )}
-        {others.length > 0 && (
-          <ul className="threads">
-            {others.map((thread) => (
-              <li key={thread.url}>
-                <a href={thread.url} target="_blank" rel="noreferrer">
-                  {thread.title}
-                </a>
-                <span>
-                  {thread.source} · {compactCount(thread.replies)} replies
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <ThreadView
+        title={props.title}
+        threads={threads}
+        empty={props.empty}
+        searching={loading || streaming}
+        waiting={streaming}
+        refreshing={loading}
+      />
     );
   },
 });
@@ -1412,6 +1503,8 @@ const Screen = defineComponent({
     const root = useRef<HTMLElement>(null);
     const [where, setWhere] = useState<WhereTarget | null>(null);
     const close = useCallback(() => setWhere(null), []);
+    const [players, setPlayers] = useState<Game | null>(null);
+    const closePlayers = useCallback(() => setPlayers(null), []);
     // Any number on the screen opens where it came from: the model's formula, or the store it was read from.
     const open = (target: EventTarget | null) => {
       const found = root.current ? findWhere(target, root.current) : null;
@@ -1431,8 +1524,9 @@ const Screen = defineComponent({
           <h1>{props.title}</h1>
           {props.subtitle && <p>{props.subtitle}</p>}
         </header>
-        {renderNode(props.blocks)}
+        <PlayersContext.Provider value={setPlayers}>{renderNode(props.blocks)}</PlayersContext.Provider>
         {where && <WhereCard target={where} onClose={close} />}
+        {players && <PlayersPanel key={players.appId} game={players} onClose={closePlayers} />}
       </article>
     );
   },

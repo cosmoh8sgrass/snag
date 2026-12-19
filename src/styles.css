@@ -3285,3 +3285,94 @@ input[type="range"] {
   color: var(--accent);
   font-weight: 650;
 }
+
+/* ---------- What players say, from any card ---------- */
+
+.playersButton {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--muted);
+}
+
+.playersButton:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.playersPanel {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 35;
+  width: min(620px, 100vw);
+  overflow-y: auto;
+  padding: 18px 22px 28px;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 24px 0 60px rgb(0 0 0 / 0.5);
+  animation: slideIn 0.2s ease-out;
+}
+
+.playersPanel:focus {
+  outline: none;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+
+.playersPanel > header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.playersPanel > header img {
+  width: 120px;
+  border-radius: 8px;
+}
+
+.playersPanel > header div {
+  flex: 1;
+  min-width: 0;
+}
+
+.playersPanel > header small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.playersPanel > header h2 {
+  margin: 2px 0 0;
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+.playersPanel > header button {
+  align-self: flex-start;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 26px;
+  line-height: 1;
+}
+
+.playersPanel .panelNote {
+  margin-top: 18px;
+  color: var(--muted);
+  font-size: 12.5px;
+}

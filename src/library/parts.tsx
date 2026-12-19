@@ -1,15 +1,15 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useContext } from "react";
 import { likedTag } from "../../shared/haul";
 import type { Game } from "../../shared/types";
 import { compactCount } from "../lib/format";
-import { useHaul } from "./context";
+import { PlayersContext, useHaul } from "./context";
 import { whereStore } from "./where";
 
 export function Icon({
   name,
   size = 16,
 }: {
-  name: "plus" | "check" | "out" | "arrow" | "pin" | "swap" | "heart" | "receipt" | "play";
+  name: "plus" | "check" | "out" | "arrow" | "pin" | "swap" | "heart" | "receipt" | "play" | "chat";
   size?: number;
 }) {
   const paths = {
@@ -22,6 +22,7 @@ export function Icon({
     pin: "M9 4h6l-1 5 3 4H7l3-4-1-5zM12 13v7",
     swap: "M4 8h14l-3-3M20 16H6l3 3",
     play: "M8 5.5v13l10.5-6.5z",
+    chat: "M4 5h16v11H10l-5 4v-4H4z",
   };
   return (
     <svg
@@ -87,6 +88,7 @@ export function PlanButton({ appId }: { appId: number }) {
 
 export function GameCard({ game, badge, children }: { game: Game; badge?: string; children?: ReactNode }) {
   const { taste, plan } = useHaul();
+  const askPlayers = useContext(PlayersContext);
   const liked = taste ? likedTag(game, taste.tags)?.tag : undefined;
   // The tag the shopper asked for leads the row, so a glance says why this card is here.
   const tags = [...(liked ? [liked] : []), ...game.tags.filter((tag) => tag !== liked)].slice(0, 3);
@@ -115,6 +117,17 @@ export function GameCard({ game, badge, children }: { game: Game; badge?: string
         {children}
         <div className="cardFoot">
           <PriceTag game={game} bare />
+          {askPlayers && (
+            <button
+              type="button"
+              className="playersButton"
+              onClick={() => askPlayers(game)}
+              aria-label={"What players say about " + game.name}
+              title="What players say on Reddit"
+            >
+              <Icon name="chat" size={14} />
+            </button>
+          )}
           <PlanButton appId={game.appId} />
         </div>
       </div>
