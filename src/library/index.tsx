@@ -10,11 +10,11 @@ import {
   useStateField,
   useTriggerAction,
 } from "@openuidev/react-lang";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { z } from "zod/v4";
 import { fit } from "../../shared/fit";
 import { kindOf, overlaps } from "../../shared/haul";
-import type { Friend, Game, PriceHistory, Take, Thread, Voice } from "../../shared/types";
+import type { Friend, Game, Moment, PriceHistory, Take, Thread, Video, Voice } from "../../shared/types";
 import { compactCount, formatMoney, formatValue, shortDate } from "../lib/format";
 import { useGame, useHaul } from "./context";
 import { CardSkeleton, GameCard, Icon, PlanButton, PriceTag, ReviewChip } from "./parts";
@@ -684,6 +684,277 @@ const Quotes = defineComponent({
   },
 });
 
+/* ---------- What reviewers say ---------- */
+
+const isVideo = (row: unknown): row is Video =>
+  !!row &&
+  typeof row === "object" &&
+  typeof (row as Video).id === "string" &&
+  typeof (row as Video).title === "string" &&
+  typeof (row as Video).seconds === "number";
+
+const clock = (seconds: number) => {
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rest = String(s % 60).padStart(2, "0");
+  return h ? h + ":" + String(m).padStart(2, "0") + ":" + rest : m + ":" + rest;
+};
+
+const SIDE_LABEL: Record<Moment["side"], string> = { buy: "For buying", wait: "For waiting", info: "Worth knowing" };
+
+/** The parts of YouTube's IFrame Player API that the review player uses. */
+type YouTubePlayer = { seekTo(seconds: number, allowSeekAhead: boolean): void; playVideo(): void; destroy(): void };
+type YouTubeApi = {
+  Player: new (
+    element: HTMLElement,
+    options: {
+      host: string;
+      videoId: string;
+      width: string;
+      height: string;
+      playerVars: Record<string, number>;
+      events: { onReady: (event: { target: YouTubePlayer }) => void };
+    },
+  ) => YouTubePlayer;
+};
+
+let youTube: Promise<YouTubeApi> | null = null;
+
+/** YouTube's player script, loaded the first time a shopper plays a review. */
+function loadYouTube(): Promise<YouTubeApi> {
+  const page = window as unknown as { YT?: YouTubeApi; onYouTubeIframeAPIReady?: () => void };
+  youTube ??= new Promise((resolve, reject) => {
+    if (page.YT?.Player) return resolve(page.YT);
+    page.onYouTubeIframeAPIReady = () => resolve(page.YT!);
+    const script = document.createElement("script");
+    script.src = "https://www.youtube.com/iframe_api";
+    script.onerror = () => {
+      youTube = null;
+      script.remove();
+      reject(new Error("YouTube's player did not load."));
+    };
+    document.head.append(script);
+  });
+  return youTube;
+}
+
+/**
+ * The player starts as a still frame, so nothing from YouTube loads until the shopper asks for it.
+ * Once it plays, a moment seeks inside the running player instead of reloading it.
+ */
+function ReviewPlayer({ video, seek }: { video: Video; seek: { at: number; nonce: number } | null }) {
+  const host = useRef<HTMLDivElement>(null);
+  const player = useRef<YouTubePlayer | null>(null);
+  // Where the shopper last asked to play from, for a tap that lands while the player is still loading.
+  const wanted = useRef(0);
+  const [started, setStarted] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setStarted(false);
+    setFailed(false);
+    wanted.current = 0;
+  }, [video.id]);
+
+  useEffect(() => {
+    if (!seek) return;
+    wanted.current = seek.at;
+    if (player.current) {
+      player.current.seekTo(seek.at, true);
+      player.current.playVideo();
+    } else setStarted(true);
+  }, [seek]);
+
+  useEffect(() => {
+    const box = host.current;
+    if (!started || !box) return;
+    let live = true;
+    let made: YouTubePlayer | null = null;
+    // YouTube swaps this element for its iframe, so it is not one React renders.
+    const mount = document.createElement("div");
+    box.append(mount);
+    loadYouTube().then(
+      (api) => {
+        if (!live) return;
+        made = new api.Player(mount, {
+          host: "https://www.youtube-nocookie.com",
+          videoId: video.id,
+          width: "100%",
+          height: "100%",
+          playerVars: { autoplay: 1, start: Math.floor(wanted.current), rel: 0, playsinline: 1 },
+          events: {
+            onReady: ({ target }) => {
+              if (!live) return;
+              player.current = target;
+              target.seekTo(wanted.current, true);
+              target.playVideo();
+            },
+          },
+        });
+      },
+      () => live && setFailed(true),
+    );
+    return () => {
+      live = false;
+      made?.destroy();
+      player.current = null;
+      box.replaceChildren();
+    };
+  }, [started, video.id]);
+
+  if (failed)
+    return (
+      <p className="reviewNone">
+        The player could not load here.{" "}
+        <a href={"https://www.youtube.com/watch?v=" + video.id + "&t=" + Math.floor(wanted.current)} target="_blank" rel="noreferrer">
+          Watch it on YouTube <Icon name="out" size={12} />
+        </a>
+      </p>
+    );
+  if (!started)
+    return (
+      <button type="button" className="reviewFrame still" onClick={() => setStarted(true)} aria-label={"Play " + video.title}>
+        <img src={"https://i.ytimg.com/vi/" + video.id + "/hqdefault.jpg"} alt="" loading="lazy" />
+        <span className="playMark">
+          <Icon name="play" size={26} />
+        </span>
+        <span className="runTime">{clock(video.seconds)}</span>
+      </button>
+    );
+  return <div className="reviewFrame" ref={host} />;
+}
+
+const Reviews = defineComponent({
+  name: "Reviews",
+  description:
+    "YouTube reviews of one game. rows come from the review_videos Query; the component plays the best review and lists the moments in it that answer the shopper's question, each a button that jumps the video there. Never write moments or a summary yourself.",
+  props: z.object({ title: z.string(), rows: Rows, empty: z.string().optional() }),
+  component: function Reviews({ props }) {
+    const { tool } = useHaul();
+    const loading = useIsQueryLoading();
+    const streaming = useIsStreaming();
+    const videos = (Array.isArray(props.rows) ? props.rows : []).filter(isVideo);
+    const [chosen, setChosen] = useState(0);
+    const video = videos[Math.min(chosen, videos.length - 1)];
+    const [moments, setMoments] = useState<Moment[] | "failed" | null>(null);
+    const [seek, setSeek] = useState<{ at: number; nonce: number } | null>(null);
+    const id = video?.id;
+    const game = video?.game ?? "";
+    const topic = video?.topic ?? "";
+    useEffect(() => {
+      if (streaming || !id) return;
+      let live = true;
+      setMoments(null);
+      setSeek(null);
+      tool<{ moments: Moment[] }>("video_moments", { id, game, topic }).then(
+        (result) => live && setMoments(result.moments ?? []),
+        () => live && setMoments("failed"),
+      );
+      return () => {
+        live = false;
+      };
+    }, [id, game, topic, streaming, tool]);
+
+    if (!video)
+      return (
+        <section className="reviews">
+          <h2>{props.title}</h2>
+          {loading || streaming ? (
+            <>
+              <p className="quoteStatus">Searching YouTube through Monid…</p>
+              <div className="reviewBody">
+                <div className="bone reviewBone" />
+                <div className="reviewMoments">
+                  <div className="bone" />
+                  <div className="bone short" />
+                  <div className="bone" />
+                </div>
+              </div>
+            </>
+          ) : (
+            <p className="empty">{props.empty ?? "No video reviews found for this."}</p>
+          )}
+        </section>
+      );
+
+    return (
+      <section className="reviews">
+        <h2>{props.title}</h2>
+        <p className="quoteStatus">
+          <a href={"https://www.youtube.com/watch?v=" + video.id} target="_blank" rel="noreferrer">
+            “{video.title}”
+          </a>{" "}
+          · {video.channel ? video.channel + " · " : ""}
+          {compactCount(video.views)} views{video.posted ? " · " + video.posted : ""}
+        </p>
+        <div className={"reviewBody" + (loading ? " refreshing" : "")}>
+          <ReviewPlayer video={video} seek={seek} />
+          <div className="reviewMoments">
+            {moments === null ? (
+              <div role="status" aria-label="Reading the review">
+                <div className="bone" />
+                <div className="bone short" />
+                <div className="bone" />
+                <small>Reading the review's transcript through Monid…</small>
+              </div>
+            ) : moments === "failed" || moments.length === 0 ? (
+              <p className="reviewNone">
+                {moments === "failed"
+                  ? "The transcript could not be read right now. The review still plays here."
+                  : "This review has no transcript to skim. It still plays here."}
+              </p>
+            ) : (
+              <>
+                <h3 className="quoteSub">Jump to what matters</h3>
+                <ol>
+                  {moments.map((moment) => (
+                    <li key={moment.at}>
+                      <button
+                        type="button"
+                        className={"moment " + moment.side + (seek?.at === moment.at ? " on" : "")}
+                        onClick={() => setSeek({ at: moment.at, nonce: Date.now() })}
+                        title={SIDE_LABEL[moment.side] + ". Play from " + clock(moment.at)}
+                      >
+                        <span className="momentAt">
+                          <Icon name="play" size={11} />
+                          {clock(moment.at)}
+                        </span>
+                        <span className="momentText">{moment.text}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+                <small>Picked from what the reviewer says. Tap one to play from there.</small>
+              </>
+            )}
+          </div>
+        </div>
+        {videos.length > 1 && (
+          <div className="reviewPicks" role="group" aria-label="Other reviews">
+            {videos.map((other, i) => (
+              <button
+                key={other.id}
+                type="button"
+                className={other.id === video.id ? "on" : ""}
+                aria-pressed={other.id === video.id}
+                onClick={() => setChosen(i)}
+              >
+                <img src={"https://i.ytimg.com/vi/" + other.id + "/mqdefault.jpg"} alt="" loading="lazy" />
+                <span>
+                  <strong>{other.title}</strong>
+                  <small>
+                    {other.channel} · {clock(other.seconds)}
+                  </small>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  },
+});
+
 /* ---------- The haul, checked ---------- */
 
 const HaulItem = defineComponent({
@@ -1116,6 +1387,7 @@ const Screen = defineComponent({
         Verdict.ref,
         PriceCheck.ref,
         Quotes.ref,
+        Reviews.ref,
         HaulCheck.ref,
         FriendPicker.ref,
         Controls.ref,
@@ -1153,6 +1425,7 @@ export const library = createLibrary({
     Verdict,
     PriceCheck,
     Quotes,
+    Reviews,
     HaulCheck,
     HaulItem,
     Swap,
@@ -1182,6 +1455,7 @@ export const library = createLibrary({
         "Verdict",
         "PriceCheck",
         "Quotes",
+        "Reviews",
         "HaulCheck",
         "HaulItem",
         "Swap",

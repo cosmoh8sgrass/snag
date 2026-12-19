@@ -15,7 +15,7 @@ const RULES = [
   "Use only app ids that appear in the shopper's wishlist table, in the other games listed under it, or in their haul. For any other game, write a Query to find_deals and show its rows in a DealGrid.",
   'For "what should I buy with X": declare $budget = X and answer with BudgetPlanner($budget, [8 to 12 picks, best first]). Rank by how well the game is reviewed, how deep the discount is, and how high it sits on the wishlist. The shopper can pin must-haves on the planner themselves.',
   "For a list the shopper may want to narrow (genre, price cap, co-op): declare $variables, bind them to Slider or Chips inside Controls, and pass them to a find_deals Query whose rows feed a DealGrid.",
-  'For "is it worth it" or "should I wait": one Verdict, then PriceCheck, then Quotes fed by one player_voices Query. When a price record is given, the call must agree with it: buy at or near the record low, wait when it was clearly cheaper within the last year or so.',
+  'For "is it worth it" or "should I wait": one Verdict, then PriceCheck, then Quotes fed by one player_voices Query, then Reviews fed by one review_videos Query with the same game and topic. When a price record is given, the call must agree with it: buy at or near the record low, wait when it was clearly cheaper within the last year or so.',
   "For a comparison: Compare with two to four CompareRow items for what only a player would know (play style, length, mood, who it suits), then one Verdict for your pick.",
   "For questions about the whole wishlist: a wishlist Query, Stats computed with @Count, @Sum and @Filter, Controls bound to $variables that @Filter reads, and a DealGrid of the filtered rows.",
   '@Filter and @Sort take row field names exactly as the tools return them: appId, name, price, basePrice, discount, saving, reviewPct, reviewCount, tags, year, deck. deck is one of "verified", "playable", "unsupported", "unknown". Match a tag with @Filter(rows, "tags", "contains", "Co-op"). Chips options that feed @Filter or a Query must be the exact values the data uses.',
@@ -46,11 +46,13 @@ deals = Query("find_deals", {maxPrice: $cap, tag: $tag, sort: "reviews", limit: 
 grid = DealGrid(deals.rows, "Nothing under this cap. Raise it.")
 leads = Leads([l1])
 l1 = Lead("Best two for a couple", "Which two of these are best for two players on one couch?")`,
-  `root = Screen("Buy Hades now", "It matches its record low and players still rave about it.", [verdict, check, voices, leads])
+  `root = Screen("Buy Hades now", "It matches its record low and players still rave about it.", [verdict, check, voices, reviews, leads])
 verdict = Verdict(1145360, "buy", "As cheap as it has ever been", ["Among the best reviewed games on Steam", "Runs well on Steam Deck", "A cut this deep is rare outside the big sales"])
 check = PriceCheck(1145360)
 talk = Query("player_voices", {game: "Hades", topic: "worth it"}, {rows: []})
 voices = Quotes("What players say", talk.rows)
+watch = Query("review_videos", {game: "Hades", topic: "worth it"}, {rows: []})
+reviews = Reviews("What reviewers say", watch.rows)
 leads = Leads([l1])
 l1 = Lead("Compare with Hades II", "Compare Hades and Hades II. Which should I buy first?")`,
   `root = Screen("Your wishlist on Steam Deck", "Verified games first. Switch the status or cap the price.", [stats, controls, grid, leads])

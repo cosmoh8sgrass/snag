@@ -175,11 +175,13 @@ function verdictScreen(game: Game, history: PriceHistory | undefined, taste?: Ta
   ].slice(0, 3);
   const title = call === "buy" ? "Buy " + game.name + " now" : call === "skip" ? "Skip " + game.name : "Wait on " + game.name;
   return [
-    "root = Screen(" + q(title) + ", " + q("A call from the store's numbers, the price record and what players wrote.") + ", [verdict, check, voices, leads])",
+    "root = Screen(" + q(title) + ", " + q("A call from the store's numbers, the price record and what players wrote.") + ", [verdict, check, voices, reviews, leads])",
     "verdict = Verdict(" + game.appId + ", " + q(call) + ", " + q(headline) + ", " + JSON.stringify(reasons) + ")",
     "check = PriceCheck(" + game.appId + ")",
     'talk = Query("player_voices", {game: ' + q(game.name) + ', topic: "worth it"}, {rows: []})',
     'voices = Quotes("What players say", talk.rows)',
+    'watch = Query("review_videos", {game: ' + q(game.name) + ', topic: "worth it"}, {rows: []})',
+    'reviews = Reviews("What reviewers say", watch.rows)',
     ...leads([
       ["Plan my whole budget", "What should I buy from my wishlist with my budget?"],
       ["Find similar deals", "Find well reviewed " + (game.tags[0] ?? "indie") + " games on sale"],

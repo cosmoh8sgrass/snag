@@ -75,6 +75,23 @@ export type Point = { text: string; url: string; author: string };
 /** The answers in a thread, sorted into reasons to buy and reasons to hold off. */
 export type Take = { buy: Point[]; wait: Point[] };
 
+/** A YouTube review of a game, found for the shopper's question. */
+export type Video = {
+  id: string;
+  title: string;
+  channel: string;
+  views: number;
+  /** Length in seconds. */
+  seconds: number;
+  /** How long ago it was posted, as YouTube says it: "1y ago". */
+  posted: string;
+  game: string;
+  topic: string;
+};
+
+/** A moment in a review that bears on the shopper's question, with where it starts in the video. */
+export type Moment = { at: number; text: string; side: "buy" | "wait" | "info" };
+
 /** What the shopper told us they like. Every field is optional in spirit: "any" and [] mean no preference. */
 export type Taste = {
   /** Steam tags they enjoy, such as "Roguelike". */

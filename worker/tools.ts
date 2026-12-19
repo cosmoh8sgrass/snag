@@ -4,6 +4,7 @@ import type { Env } from "./env.ts";
 import { playerVoices, threadAnswers } from "./monid.ts";
 import { findDeals, getGames, getWishlist, moneyFrom, resolveProfile, SteamError, type DealQuery } from "./steam.ts";
 import { playerTake } from "./take.ts";
+import { reviewVideos, videoMoments } from "./videos.ts";
 
 /** A wishlist anyone can try. Real store data, no Steam account needed. */
 const SAMPLE_WISHLIST = [
@@ -109,6 +110,37 @@ export const TOOL_SPECS: ToolSpec[] = [
               source: { type: "string", description: "The subreddit" },
               replies: { type: "number" },
               url: { type: "string" },
+            },
+          },
+        },
+      },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: "review_videos",
+    description:
+      "YouTube reviews of one game. Pass the rows to Reviews, which plays the best one and jumps to the moments that answer the question. Each uncached call costs a fraction of a cent, so use at most one per screen.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        game: { type: "string", description: "The game's name" },
+        topic: { type: "string", description: 'What to look for, such as "worth it", "steam deck", "co-op"' },
+      },
+      required: ["game"],
+    },
+    outputSchema: {
+      type: "object",
+      properties: {
+        rows: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string" },
+              channel: { type: "string" },
+              views: { type: "number" },
+              seconds: { type: "number", description: "Length of the video" },
             },
           },
         },
@@ -239,6 +271,17 @@ export async function runTool(
       if (!url) throw new ToolError("thread_take needs a thread link.");
       const answers = await threadAnswers(env, url);
       return playerTake(env, { url, game: text(args.game) ?? "", topic: text(args.topic) ?? "" }, answers.rows);
+    }
+    case "review_videos": {
+      const game = text(args.game);
+      if (!game) throw new ToolError("review_videos needs a game name.");
+      return reviewVideos(env, game, text(args.topic) ?? "worth it");
+    }
+    // Asked for by the Reviews component once a video is chosen, so the search shows first.
+    case "video_moments": {
+      const id = text(args.id);
+      if (!id || !/^[\w-]{11}$/.test(id)) throw new ToolError("video_moments needs a YouTube video id.");
+      return videoMoments(env, { id, game: (text(args.game) ?? "").slice(0, 120), topic: (text(args.topic) ?? "").slice(0, 60) });
     }
     case "friend_wishlist": {
       const profile = text(args.profile);

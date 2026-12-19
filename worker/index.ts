@@ -226,9 +226,9 @@ async function api(request: Request, env: Env, ctx: ExecutionContext, url: URL):
   if (tool) {
     const body = (await request.json().catch(() => null)) as { args?: unknown; shopper?: unknown } | null;
     const args = body?.args && typeof body.args === "object" ? (body.args as Record<string, unknown>) : {};
-    // One verdict makes three of these calls: the search, the thread and its summary.
-    if (["player_voices", "thread_answers", "thread_take"].includes(tool) && !(await allow(request, "voices", 60, 3600)))
-      return fail("You have looked up a lot of player comments this hour. Try again later.", 429);
+    // One verdict makes five of these calls: the Reddit search, its thread and summary, the video search and its moments.
+    if (["player_voices", "thread_answers", "thread_take", "review_videos", "video_moments"].includes(tool) && !(await allow(request, "voices", 100, 3600)))
+      return fail("You have looked up a lot of player comments and reviews this hour. Try again later.", 429);
     return json(await runTool(env, tool, args, shopperFrom(body?.shopper, request)));
   }
   return fail("Not found.", 404);

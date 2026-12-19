@@ -26,7 +26,7 @@ function chargedUsd(result: RunResult): number {
  * One paid call through Monid. `maxCost` is a hard ceiling in USD: Monid refuses the call rather
  * than charge more, which is what lets a public demo run on a small prepaid balance.
  */
-async function run(
+export async function run(
   env: Env,
   call: { provider: string; endpoint: string; input: Record<string, unknown>; maxCost: number },
 ): Promise<{ output: unknown; usd: number }> {
@@ -103,10 +103,26 @@ function namesGame(title: string, names: string[], others: string[]): boolean {
   });
 }
 
-function toThread(post: RedditPost, names: string[], others: string[], game: string, topic: string): Thread | undefined {
+/**
+ * A test for whether a title is about the game. `others` are store titles found for its name, such
+ * as its sequels, whose own titles contain the name but are about a different game.
+ */
+export function aboutGame(game: string, others: string[] = []): (title: string) => boolean {
+  const names = spokenNames(game);
+  // The store lists the game itself too, under a title that may be longer than the name asked for.
+  // Only an exact name counts: loosely, "Hollow Knight" would also match "Hollow Knight: Silksong".
+  const self = others.find((title) => nameMatches(game, title, true));
+  const longer = others
+    .filter((title) => title !== self)
+    .flatMap((title) => spokenNames(title))
+    .filter((other) => names.every((name) => plain(other) !== plain(name)) && names.some((name) => (" " + plain(other) + " ").includes(" " + plain(name) + " ")));
+  return (title) => namesGame(title, names, longer);
+}
+
+function toThread(post: RedditPost, names: string[], about: (title: string) => boolean, topic: string): Thread | undefined {
   const title = post.title?.trim();
   // Site-wide search drifts off topic, so a thread counts only when its title names the game.
-  if (!title || post.over_18 || !namesGame(title, names, others)) return;
+  if (!title || post.over_18 || !about(title)) return;
   const path = post.permalink ?? post.url?.replace(/^https?:\/\/[^/]+/, "") ?? "";
   if (!/^\/r\/[A-Za-z0-9_]{2,21}\/comments\/[a-z0-9]+\//.test(path)) return;
   const subreddit = post.subreddit ?? path.split("/")[2];
@@ -119,7 +135,7 @@ function toThread(post: RedditPost, names: string[], others: string[], game: str
     score: post.score ?? 0,
     replies: post.num_comments ?? 0,
     text: clip((post.selftext ?? "").replace(/\s+/g, " ").trim(), 420),
-    game,
+    game: names[0],
     topic,
   };
 }
@@ -150,14 +166,8 @@ export function bestFirst(threads: Thread[], topic: string): Thread[] {
  */
 export function gameThreads(posts: RedditPost[], game: string, topic: string, others: string[] = []): Thread[] {
   const names = spokenNames(game);
-  // The store lists the game itself too, under a title that may be longer than the name asked for.
-  // Only an exact name counts: loosely, "Hollow Knight" would also match "Hollow Knight: Silksong".
-  const self = others.find((title) => nameMatches(game, title, true));
-  const longer = others
-    .filter((title) => title !== self)
-    .flatMap((title) => spokenNames(title))
-    .filter((other) => names.every((name) => plain(other) !== plain(name)) && names.some((name) => (" " + plain(other) + " ").includes(" " + plain(name) + " ")));
-  const threads = posts.map((post) => toThread(post, names, longer, names[0], topic)).filter((thread) => !!thread);
+  const about = aboutGame(game, others);
+  const threads = posts.map((post) => toThread(post, names, about, topic)).filter((thread) => !!thread);
   // A thread nobody answered has nothing to quote.
   const answered = threads.filter((thread) => thread.replies >= 5);
   return bestFirst(answered.length ? answered : threads, topic).slice(0, 4);

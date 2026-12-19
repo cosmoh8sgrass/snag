@@ -1417,6 +1417,243 @@ input[type="range"] {
   white-space: nowrap;
 }
 
+/* ---------- What reviewers say ---------- */
+
+.reviews h2 {
+  margin-bottom: 4px;
+}
+
+.reviewBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.reviewBody.refreshing {
+  opacity: 0.6;
+}
+
+.reviewFrame {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #000;
+}
+
+.reviewFrame iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.reviewFrame.still img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.82;
+  transition: opacity 0.2s, transform 0.3s;
+}
+
+.reviewFrame.still:hover img,
+.reviewFrame.still:focus-visible img {
+  opacity: 1;
+  transform: scale(1.02);
+}
+
+.playMark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.45);
+}
+
+.playMark svg {
+  margin-left: 4px;
+  fill: currentColor;
+}
+
+.runTime {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.75);
+  font: 600 12.5px/1.6 var(--mono);
+}
+
+.bone.reviewBone {
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius);
+}
+
+.reviewMoments {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.reviewMoments [role="status"] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.reviewMoments small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.reviewMoments ol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.moment {
+  --tone: var(--muted);
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--tone);
+  border-radius: 6px 12px 12px 6px;
+  background: var(--surface);
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.moment.buy {
+  --tone: var(--buy);
+}
+
+.moment.wait {
+  --tone: var(--wait);
+}
+
+.moment:hover,
+.moment:focus-visible {
+  border-color: var(--tone);
+  background: var(--raised);
+}
+
+.moment.on {
+  border-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 10%, var(--surface));
+}
+
+.momentAt {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone) 18%, transparent);
+  color: var(--tone);
+  font: 600 12.5px/1.6 var(--mono);
+}
+
+.momentAt svg {
+  fill: currentColor;
+}
+
+.momentText {
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.reviewNone {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  color: var(--muted);
+}
+
+.reviewPicks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.reviewPicks button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+}
+
+.reviewPicks button:hover {
+  background: var(--surface);
+}
+
+.reviewPicks button.on {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+.reviewPicks img {
+  flex: none;
+  width: 88px;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.reviewPicks span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.reviewPicks strong {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.reviewPicks small {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* ---------- Controls ---------- */
 
 .controls {
@@ -2625,6 +2862,10 @@ input[type="range"] {
 /* ---------- Narrow screens ---------- */
 
 @media (max-width: 980px) {
+  .reviewBody {
+    grid-template-columns: 1fr;
+  }
+
   .app {
     display: block;
     height: auto;

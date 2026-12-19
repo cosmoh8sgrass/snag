@@ -2,7 +2,7 @@
 
 Ask your Steam wishlist a question. Get a screen you can use, not a paragraph.
 
-Snag is a Steam sale copilot. Paste a Steam profile, or use the sample wishlist, and ask things like "what should I buy with $60?", "is Hogwarts Legacy worth it, or should I wait?" or "check my haul". Every answer is a working screen written in [OpenUI Lang](https://www.openui.com): a budget planner you can drag and pin, a verdict with the price record and what players on Reddit say, a haul check with one-tap swaps, a friend's wishlist to pick a gift from.
+Snag is a Steam sale copilot. Paste a Steam profile, or use the sample wishlist, and ask things like "what should I buy with $60?", "is Hogwarts Legacy worth it, or should I wait?" or "check my haul". Every answer is a working screen written in [OpenUI Lang](https://www.openui.com): a budget planner you can drag and pin, a verdict with the price record, what players on Reddit say and the moments in a YouTube review that answer the question, a haul check with one-tap swaps, a friend's wishlist to pick a gift from.
 
 **Try it:** https://getsnag.pages.dev (no account needed, pick "Try a sample wishlist").
 
@@ -17,7 +17,7 @@ Built by cosmo for [Burn The Chat](https://www.burnthechat.com), the OpenUI buil
 | You ask | You get |
 | --- | --- |
 | What should I buy with $60? | A budget planner. Drag the budget and the picks refit on the spot. Pin a must-have and the rest is refit around it for the best value. One tap adds them to your haul, or makes them your haul when it already holds other games. Anything that takes games out can be undone. |
-| Is this game worth it, or should I wait? | A buy, wait or skip verdict, today's price against the lowest price on record, and what players said: reasons to buy and reasons to wait, each linked to the Reddit comment it comes from. Works for any game on Steam, not only your wishlist. |
+| Is this game worth it, or should I wait? | A buy, wait or skip verdict, today's price against the lowest price on record, and what players said: reasons to buy and reasons to wait, each linked to the Reddit comment it comes from. Then a YouTube review with the moments that answer your question: tap one and the video plays from there. Works for any game on Steam, not only your wishlist. |
 | Check my haul | What each game adds, the total against your budget, a rough playtime, games of the same kind flagged, and swaps you apply with one tap. |
 | Pick a gift for a friend | Their wishlist at your prices. Paste their profile, set a budget, and switch between everything, on sale, games you both want and co-op games. A sample friend is built in. |
 | Compare these two | A side by side table and one verdict. Either game can be one you have not wishlisted. |
@@ -32,6 +32,8 @@ Built by cosmo for [Burn The Chat](https://www.burnthechat.com), the OpenUI buil
 
 ![What players say: reasons to buy and reasons to wait, each linked to its Reddit comment](docs/players.jpeg)
 
+![What reviewers say: a YouTube review and the moments in it that answer the question, each one a button that plays from there](docs/reviews.jpeg)
+
 ![Gift mode: a friend's wishlist, filtered to the games both people want](docs/gift.jpeg)
 
 ## It ranks for you
@@ -44,7 +46,7 @@ Tell Snag what you like once: kinds of games, alone or with others, short or lon
 
 The model does not write chat text. It writes an OpenUI Lang program, and `@openuidev/react-lang` renders it as it streams.
 
-- **A library made for this job.** 25 components in [`src/library/index.tsx`](src/library/index.tsx): `Screen`, `BudgetPlanner`, `Pick`, `DealGrid`, `Verdict`, `PriceCheck`, `Quotes`, `Compare`, `HaulCheck`, `Swap`, `FriendPicker`, `Controls`, `Slider`, `Chips`, `Stats`, `BarChart` and more. The system prompt is generated from the library with `generateSystemPrompt`, so the model only knows these parts.
+- **A library made for this job.** 26 components in [`src/library/index.tsx`](src/library/index.tsx): `Screen`, `BudgetPlanner`, `Pick`, `DealGrid`, `Verdict`, `PriceCheck`, `Quotes`, `Reviews`, `Compare`, `HaulCheck`, `Swap`, `FriendPicker`, `Controls`, `Slider`, `Chips`, `Stats`, `BarChart` and more. The system prompt is generated from the library with `generateSystemPrompt`, so the model only knows these parts.
 - **The model cannot invent a price.** It writes Steam app ids. Each component looks the game up in a live store and draws the name, art, price, discount and reviews itself. The prompt also bans prices and percentages in any text the model writes.
 - **Any game, by name.** A game named in a question is looked up in the Steam store before the model is called, and handed to it as a row of real data. A store result counts only when it is the game that was asked for, so a stray word never turns into a verdict.
 - **Screens that stay right while you use them.** A haul check is written once, but its totals, its overlap notes and its swap cards read the live haul, so they follow every swap and removal.
@@ -77,21 +79,25 @@ grid = DealGrid(match, "No games to show yet. Paste a profile above, or raise th
 
 ## How Monid is used
 
-Steam knows the price. It does not know whether a game is worth your evening. For that, Snag reads Reddit through [Monid](https://monid.ai), and shows what it paid.
+Steam knows the price. It does not know whether a game is worth your evening. For that, Snag reads Reddit and YouTube through [Monid](https://monid.ai), and shows what it paid.
 
 | Step | Monid endpoint | Price per call | Ceiling sent as `maxCost` |
 | --- | --- | --- | --- |
 | Find threads that ask the shopper's question | `scrapecreators` `/reddit/search` | $0.00188 | $0.004 |
 | Read the answers in the best thread | `litescrape` `/reddit/post` | $0.00015 | $0.001 |
+| Find video reviews of the game | `litescrape` `/youtube/search` | $0.00015 | $0.001 |
+| Read the best review's transcript | `mrscraper` `/youtube/transcript` | $0.0005 | $0.002 |
 
-- A verdict costs about $0.002 the first time. Results are cached for 6 hours, so the next shopper who asks about the same game pays nothing.
+- A verdict costs about $0.003 the first time. Searches are cached for 6 hours and transcripts for a day, so the next shopper who asks about the same game pays nothing.
 - The answers are then summed up for the shopper's question: up to three reasons to buy and three to wait. A point is kept only if it names a comment that exists, so every point links to its source. The summary loads after the comments, so they never wait on it.
+- Reviews are picked by title. The title must name the game, not a sequel, and the video must run 2 to 40 minutes. A recent "is it worth it" review beats an old one, and both beat a video about someone else's review.
+- The model then picks up to four moments from the transcript that answer the shopper's question, marked as a reason to buy, a reason to wait or a plain fact. A moment is kept only if it names a part of the transcript that exists, so every timestamp is real. Tap one and the video plays from there. Nothing from YouTube loads until the shopper presses play.
 - A subreddit bot's pinned notice is dropped. It is not a player talking.
 - Threads are kept only if the title names the game as whole words. A search for Silksong does not return Hollow Knight threads. A name like Stray is also an everyday word, so the thread must also sit in the game's own subreddit or a gaming one, or talk about a game. A thread that asks the shopper's question and has plenty of replies is opened first.
 - Every screen has a **data receipt**: each source, the endpoint, and the cost down to a thousandth of a cent. The amount comes from Monid's own `billing.reportedCost`, not from a guess.
-- Without a Monid key the rest of the app works and the quotes block says what is missing.
+- Without a Monid key the rest of the app works, and the quotes and reviews blocks say what is missing.
 
-The code is in [`worker/monid.ts`](worker/monid.ts).
+The code is in [`worker/monid.ts`](worker/monid.ts) and [`worker/videos.ts`](worker/videos.ts).
 
 ## Where the numbers come from
 
@@ -100,10 +106,10 @@ The code is in [`worker/monid.ts`](worker/monid.ts).
 | Wishlist, prices, discounts, reviews, Steam Deck status | Steam's public store endpoints, no key | free |
 | A game by name, a friend's wishlist | Steam's public store search and wishlist endpoints, no key | free |
 | Lowest price on record | CheapShark | free |
-| Player answers | Reddit, through Monid | about $0.002 per uncached verdict |
-| Screens, and the summary of player answers | Any OpenAI-compatible model. Set up for the OpenUI Gateway with a free model. | free tier |
+| Player answers and video reviews | Reddit and YouTube, through Monid | about $0.003 per uncached verdict |
+| Screens, the summary of player answers and the review moments | Any OpenAI-compatible model. Set up for the OpenUI Gateway with a free model. | free tier |
 
-Prices show in the shopper's own store region and currency. Snag is not affiliated with Valve, Reddit or CheapShark.
+Prices show in the shopper's own store region and currency. Snag is not affiliated with Valve, Reddit, YouTube or CheapShark.
 
 ## Run it
 
@@ -116,12 +122,12 @@ pnpm dev
 
 Open `http://localhost:5173` and pick "Try a sample wishlist". No account and no keys are needed: without keys the built-in planner writes every screen.
 
-To turn on the model and the Reddit answers, copy `.dev.vars.example` to `.dev.vars` and fill in:
+To turn on the model, the Reddit answers and the video reviews, copy `.dev.vars.example` to `.dev.vars` and fill in:
 
 | Variable | What it is |
 | --- | --- |
 | `LLM_API_KEY` | Key for the model endpoint. An OpenUI Gateway key from `console.thesys.dev/keys` works as is. |
-| `MONID_API_KEY` | Monid key for the Reddit lookups. |
+| `MONID_API_KEY` | Monid key for the Reddit and YouTube lookups. |
 
 The endpoint and model are plain settings in [`wrangler.jsonc`](wrangler.jsonc): `LLM_BASE_URL`, `LLM_MODEL` and `LLM_REASONING_EFFORT`.
 
@@ -157,5 +163,6 @@ One Cloudflare Pages project serves the app, and its Worker serves the API. Mode
 - Price history is in US dollars, whatever the store region.
 - CheapShark refuses requests from Cloudflare, so the price check reads the record from the shopper's browser. On the hosted copy the model writes its verdict without the record, and the price check beside it still shows the record.
 - Playtime on a haul check is the model's rough estimate, and is labelled that way. The store has no such number.
-- A first-time verdict makes one extra model call for the summary of player answers.
+- A first-time verdict makes two extra model calls: the summary of player answers and the review moments.
+- Some reviews have no transcript. Those still play, without moments.
 - Two games count as the same kind when they share one of their two leading Steam tags, so the call is only as good as the tags.

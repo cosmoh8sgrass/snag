@@ -332,6 +332,7 @@ export function App() {
       find_deals: (args: Record<string, unknown>) => tool("find_deals", args),
       friend_wishlist: (args: Record<string, unknown>) => tool("friend_wishlist", args),
       player_voices: (args: Record<string, unknown>) => tool("player_voices", args),
+      review_videos: (args: Record<string, unknown>) => tool("review_videos", args),
     }),
     [tool],
   );

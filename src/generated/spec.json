@@ -2,7 +2,7 @@
   "root": "Screen",
   "components": {
     "Screen": {
-      "signature": "Screen(title: string, subtitle: string, blocks: (Stats | BudgetPlanner | Shelf | DealGrid | Compare | Verdict | PriceCheck | Quotes | HaulCheck | FriendPicker | Controls | BarChart | Note | Text | Button | Leads)[])",
+      "signature": "Screen(title: string, subtitle: string, blocks: (Stats | BudgetPlanner | Shelf | DealGrid | Compare | Verdict | PriceCheck | Quotes | Reviews | HaulCheck | FriendPicker | Controls | BarChart | Note | Text | Button | Leads)[])",
       "description": "The whole answer. title: under 9 words, states the answer. subtitle: one sentence of context. blocks: the working parts, most important first."
     },
     "Stats": {
@@ -48,6 +48,10 @@
     "Quotes": {
       "signature": "Quotes(title: string, rows: Rows, empty?: string)",
       "description": "What real players wrote on Reddit. rows come from the player_voices Query; the component opens the top thread, sums the answers up as reasons to buy and reasons to wait, and shows the comments behind them. Never write quotes or a summary yourself."
+    },
+    "Reviews": {
+      "signature": "Reviews(title: string, rows: Rows, empty?: string)",
+      "description": "YouTube reviews of one game. rows come from the review_videos Query; the component plays the best review and lists the moments in it that answer the shopper's question, each a button that jumps the video there. Never write moments or a summary yourself."
     },
     "HaulCheck": {
       "signature": "HaulCheck(items: HaulItem[], swaps?: Swap[])",
@@ -126,6 +130,7 @@
         "Verdict",
         "PriceCheck",
         "Quotes",
+        "Reviews",
         "HaulCheck",
         "HaulItem",
         "Swap"
@@ -197,6 +202,9 @@
       "Quotes": {
         "$ref": "#/$defs/Quotes"
       },
+      "Reviews": {
+        "$ref": "#/$defs/Reviews"
+      },
       "HaulCheck": {
         "$ref": "#/$defs/HaulCheck"
       },
@@ -250,6 +258,7 @@
       "Verdict",
       "PriceCheck",
       "Quotes",
+      "Reviews",
       "HaulCheck",
       "HaulItem",
       "Swap",
@@ -302,6 +311,9 @@
                 },
                 {
                   "$ref": "#/$defs/Quotes"
+                },
+                {
+                  "$ref": "#/$defs/Reviews"
                 },
                 {
                   "$ref": "#/$defs/HaulCheck"
@@ -583,6 +595,26 @@
         ],
         "additionalProperties": false,
         "description": "What real players wrote on Reddit. rows come from the player_voices Query; the component opens the top thread, sums the answers up as reasons to buy and reasons to wait, and shows the comments behind them. Never write quotes or a summary yourself."
+      },
+      "Reviews": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "rows": {
+            "$ref": "#/$defs/Rows"
+          },
+          "empty": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "rows"
+        ],
+        "additionalProperties": false,
+        "description": "YouTube reviews of one game. rows come from the review_videos Query; the component plays the best review and lists the moments in it that answer the shopper's question, each a button that jumps the video there. Never write moments or a summary yourself."
       },
       "HaulCheck": {
         "type": "object",

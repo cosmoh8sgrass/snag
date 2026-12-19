@@ -8,7 +8,7 @@ export function Icon({
   name,
   size = 16,
 }: {
-  name: "plus" | "check" | "out" | "arrow" | "pin" | "swap" | "heart" | "receipt";
+  name: "plus" | "check" | "out" | "arrow" | "pin" | "swap" | "heart" | "receipt" | "play";
   size?: number;
 }) {
   const paths = {
@@ -20,6 +20,7 @@ export function Icon({
     arrow: "M5 12h14M13 6l6 6-6 6",
     pin: "M9 4h6l-1 5 3 4H7l3-4-1-5zM12 13v7",
     swap: "M4 8h14l-3-3M20 16H6l3 3",
+    play: "M8 5.5v13l10.5-6.5z",
   };
   return (
     <svg
