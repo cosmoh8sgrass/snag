@@ -459,11 +459,18 @@ a:hover {
   pointer-events: none;
 }
 
-.starters {
+.startersRow {
   display: flex;
   gap: 8px;
   max-width: 1080px;
   margin-bottom: 10px;
+}
+
+.starters {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
   mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
@@ -2329,7 +2336,8 @@ input[type="range"] {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  height: 268px;
+  /* A floor, not a fixed height: on a phone the plan's last line wrapped below a fixed box and was cut off. */
+  min-height: 268px;
   padding: 16px;
   overflow: hidden;
   border: 1px solid var(--line);
@@ -3087,11 +3095,19 @@ input[type="range"] {
     padding: 10px 16px;
   }
 
-  /* Two rows: brand, sale clock and wishlist above; the spacer breaks the line; taste and region below. */
+  /* Two rows: brand, sale clock and wishlist above; the spacer breaks the line; taste and region below.
+     The wishlist button starts from zero width and grows into what is left, so on a narrow phone it
+     shortens its name instead of dropping to a row of its own. */
   .who {
     order: 1;
+    flex: 1 1 0;
+    min-width: 0;
     max-width: 112px;
     margin-left: auto;
+  }
+
+  .saleClock {
+    white-space: nowrap;
   }
 
   .spacer {
@@ -3119,19 +3135,29 @@ input[type="range"] {
     text-overflow: ellipsis;
   }
 
-  /* The haul sits at the foot of the page here, so the ask bar carries a way to it. */
-  .starters .haulChip {
-    position: sticky;
-    left: 0;
-    z-index: 1;
+  /* The haul sits at the foot of the page here, so the ask bar carries a way to it. It stays out of the
+     scrolling row, so questions never slide behind it. */
+  .haulChip {
     display: inline-flex;
+    flex: none;
     align-items: center;
     gap: 6px;
-    border-color: transparent;
+    padding: 6px 12px;
+    border: 1px solid transparent;
+    border-radius: 999px;
     background: var(--paper);
     color: var(--ink);
     font: 700 12.5px/1.5 var(--mono);
-    box-shadow: 6px 0 10px var(--bg);
+  }
+
+  /* A question scrolled halfway off the left edge read as broken text next to the haul; each one now
+     comes to rest whole. */
+  .starters {
+    scroll-snap-type: x mandatory;
+  }
+
+  .starters button {
+    scroll-snap-align: start;
   }
 
   .slash {

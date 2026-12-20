@@ -1046,13 +1046,15 @@ function AskBar(props: {
   };
   return (
     <div className="ask">
-      <div className="starters">
+      <div className="startersRow">
         {props.haulChip}
-        {props.starters.map((starter) => (
-          <button type="button" key={starter} disabled={props.busy} onClick={() => submit(starter, true)}>
-            {starter}
-          </button>
-        ))}
+        <div className="starters">
+          {props.starters.map((starter) => (
+            <button type="button" key={starter} disabled={props.busy} onClick={() => submit(starter, true)}>
+              {starter}
+            </button>
+          ))}
+        </div>
       </div>
       <form
         onSubmit={(event) => {
