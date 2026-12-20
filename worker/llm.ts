@@ -10,6 +10,13 @@ export class LlmError extends Error {
 
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 
+/** The model as people name it, for the screen and the receipt: "google/gemini-2.5-flash:free" is "Gemini 2.5 Flash". */
+export function modelName(id: string): string {
+  const words = (id.split("/").pop() ?? "").replace(/[:-]free$/i, "").split(/[-_]+/).filter(Boolean);
+  const name = words.map((w) => (/^(gpt|glm)$/i.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))).join(" ");
+  return name || id;
+}
+
 /** One whole answer in one piece, for small jobs such as summing up comments. */
 export async function completeText(
   env: Env,

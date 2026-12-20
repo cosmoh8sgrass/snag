@@ -714,21 +714,23 @@ export function App() {
                   {screen.program && !screen.streaming && !screen.error && (
                     <span className="hint">Tap any number to see where it came from, or a card's speech bubble for what players say.</span>
                   )}
-                  {screen.question !== "" && screen.program && !screen.streaming && !screen.error && (
-                    <button
-                      type="button"
-                      className={"ghost keep" + (screen.savedKey ? " on" : "")}
-                      aria-pressed={!!screen.savedKey}
-                      onClick={() => (screen.savedKey ? unkeep(screen.savedKey) : keep(screen))}
-                      title={screen.savedKey ? "Remove from your saved screens" : "Keep this screen. It opens with today's prices next time."}
-                    >
-                      <Icon name={screen.savedKey ? "check" : "pin"} size={14} />
-                      {screen.savedKey ? "Saved" : "Save screen"}
+                  <span className="screenFootActions">
+                    {screen.question !== "" && screen.program && !screen.streaming && !screen.error && (
+                      <button
+                        type="button"
+                        className={"ghost keep" + (screen.savedKey ? " on" : "")}
+                        aria-pressed={!!screen.savedKey}
+                        onClick={() => (screen.savedKey ? unkeep(screen.savedKey) : keep(screen))}
+                        title={screen.savedKey ? "Remove from your saved screens" : "Keep this screen. It opens with today's prices next time."}
+                      >
+                        <Icon name={screen.savedKey ? "check" : "pin"} size={14} />
+                        {screen.savedKey ? "Saved" : "Save screen"}
+                      </button>
+                    )}
+                    <button type="button" className="ghost" aria-pressed={showSource} onClick={() => setShowSource((v) => !v)}>
+                      {showSource ? "Hide source" : "View source"}
                     </button>
-                  )}
-                  <button type="button" className="ghost" aria-pressed={showSource} onClick={() => setShowSource((v) => !v)}>
-                    {showSource ? "Hide source" : "View source"}
-                  </button>
+                  </span>
                 </footer>
               </div>
               {showSource && (

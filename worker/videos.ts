@@ -2,7 +2,7 @@ import { lookupCost } from "../shared/receipts.ts";
 import type { Moment, Receipt, Video } from "../shared/types.ts";
 import { shared, WEEK } from "./cache.ts";
 import type { Env } from "./env.ts";
-import { completeText, type ChatMessage } from "./llm.ts";
+import { completeText, modelName, type ChatMessage } from "./llm.ts";
 import { aboutGame, run } from "./monid.ts";
 import { spokenNames } from "./names.ts";
 import { searchStore } from "./steam.ts";
@@ -222,6 +222,6 @@ export async function videoMoments(
     (moments) => moments !== null,
   );
   if (picked.value)
-    receipts.push({ label: "Moments picked from the review", provider: env.LLM_MODEL, endpoint: "", usd: 0, cached: picked.hit, monid: false, ms: picked.ms });
+    receipts.push({ label: "Moments picked from the review", provider: modelName(env.LLM_MODEL), endpoint: "", usd: 0, cached: picked.hit, monid: false, ms: picked.ms });
   return { moments: picked.value ?? [], receipts };
 }

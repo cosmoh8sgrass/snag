@@ -2,7 +2,7 @@ import { createParser, type LibraryJSONSchema } from "@openuidev/lang-core";
 import type { Game, Health, ScreenRequest, Taste } from "../shared/types.ts";
 import spec from "../src/generated/spec.json";
 import type { Env } from "./env.ts";
-import { LlmError, streamText } from "./llm.ts";
+import { LlmError, modelName, streamText } from "./llm.ts";
 import { MonidError } from "./monid.ts";
 import { priceHistory } from "./cheapshark.ts";
 import { findGames, lookUp } from "./names.ts";
@@ -205,7 +205,7 @@ async function screen(request: Request, env: Env, ctx: ExecutionContext): Promis
 async function api(request: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
   const path = url.pathname;
   if (path === "/api/health" && request.method === "GET")
-    return json({ llm: !!env.LLM_API_KEY, monid: !!env.MONID_API_KEY, model: env.LLM_MODEL } satisfies Health);
+    return json({ llm: !!env.LLM_API_KEY, monid: !!env.MONID_API_KEY, model: modelName(env.LLM_MODEL) } satisfies Health);
 
   if (path === "/api/session" && request.method === "GET") {
     const profile = url.searchParams.get("profile")?.trim() || null;

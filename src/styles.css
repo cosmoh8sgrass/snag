@@ -338,8 +338,12 @@ a:hover {
   font-size: 13px;
 }
 
-.screenFoot .ghost {
+.screenFootActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   margin-left: auto;
+  flex: none;
 }
 
 .source::before {
@@ -1488,10 +1492,6 @@ input[type="range"] {
 }
 
 /* ---------- Saved screens ---------- */
-
-.screenFoot .keep + .ghost {
-  margin-left: 0;
-}
 
 .keep.on {
   border-color: color-mix(in srgb, var(--buy) 50%, var(--line));

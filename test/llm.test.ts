@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Env } from "../worker/env.ts";
-import { completeText, LlmError } from "../worker/llm.ts";
+import { completeText, LlmError, modelName } from "../worker/llm.ts";
 
 const ENV = { LLM_BASE_URL: "https://llm.test/v1", LLM_MODEL: "thinker", LLM_API_KEY: "k" } as Env;
 
@@ -18,4 +18,11 @@ test("a reply the model ran out of room to write is a failure, not an empty answ
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test("the model is named the way people say it, not by its gateway id", () => {
+  assert.equal(modelName("google/gemini-4-hydrogen-free"), "Gemini 4 Hydrogen");
+  assert.equal(modelName("google/gemini-2.5-flash:free"), "Gemini 2.5 Flash");
+  assert.equal(modelName("openai/gpt-4o-mini"), "GPT 4o Mini");
+  assert.equal(modelName("thinker"), "Thinker");
 });

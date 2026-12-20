@@ -1,7 +1,7 @@
 import type { Point, Receipt, Take, Voice } from "../shared/types.ts";
 import { shared, WEEK } from "./cache.ts";
 import type { Env } from "./env.ts";
-import { completeText, type ChatMessage } from "./llm.ts";
+import { completeText, modelName, type ChatMessage } from "./llm.ts";
 
 const MAX_POINTS = 3;
 // The answer is about 150 tokens, but the model thinks first and that counts too: about 600 for a short thread.
@@ -92,7 +92,7 @@ export async function playerTake(
   return {
     take: value,
     receipts: value
-      ? [{ label: "Summary of the answers", provider: env.LLM_MODEL, endpoint: "", usd: 0, cached: hit, monid: false, ms }]
+      ? [{ label: "Summary of the answers", provider: modelName(env.LLM_MODEL), endpoint: "", usd: 0, cached: hit, monid: false, ms }]
       : [],
   };
 }
