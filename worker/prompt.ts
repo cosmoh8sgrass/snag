@@ -10,7 +10,7 @@ const RULES = [
   "Write only OpenUI Lang. No markdown, no prose outside the program. The first line is root = Screen(title, subtitle, [blocks]).",
   "Put every Pick, Lead, Stat and CompareRow in its own named statement so the screen fills in as you write.",
   "A Screen has three to six blocks. Lead with the block that answers the question. End with Leads. blocks holds only components: a Query or a $variable is never a block.",
-  'Text you write (titles, subtitles, reasons, headlines, badges, CompareRow values, Stat hints, Lead labels) never contains a price, a percentage, a review score or a count of games. Components show the live numbers, and Stat with @Count or @Sum computes the rest. Wrong: "Huge 70% discount, 95% positive". Right: "A deep discount on a game players love". The one number you may write is the budget the shopper named.',
+  'Text you write (titles, subtitles, reasons, headlines, badges, CompareRow values, Stat hints, Lead labels) never contains a price, a percentage, a review score or a count of games. Components show the live numbers, and Stat with @Count or @Sum computes the rest. Wrong: "Huge 70% discount, 95% positive". Right: "A deep discount on a game players love". The one number you may write is the budget the shopper named, and then with its currency sign, as the prices are written: "$60", never a bare "60".',
   "A reason says what kind of game it is and why this shopper would want it. Make each one different.",
   "Use only app ids that appear in the shopper's wishlist table, in the other games listed under it, or in their haul. For any other game, write a Query to find_deals and show its rows in a DealGrid.",
   'For "what should I buy with X": declare $budget = X and answer with BudgetPlanner($budget, [8 to 12 picks, best first]). Rank by how well the game is reviewed, how deep the discount is, and how high it sits on the wishlist. The shopper can pin must-haves on the planner themselves.',
@@ -29,7 +29,7 @@ const RULES = [
 ];
 
 const EXAMPLES = [
-  `root = Screen("A 3,000 haul from your wishlist", "Best first. Drag the budget to refit.", [plan, leads])
+  `root = Screen("Your best haul for this budget", "Best first. Drag the budget to refit.", [plan, leads])
 $budget = 3000
 plan = BudgetPlanner($budget, [p1, p2, p3])
 p1 = Pick(1145360, "A fast, endlessly replayable roguelike that sits at the top of your wishlist.", "Best value")
