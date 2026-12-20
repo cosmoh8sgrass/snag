@@ -870,6 +870,23 @@ a:hover {
   font-size: 16.5px;
 }
 
+/* A long price such as "108.00 AED" pushed Add past the card's edge, where it was cut off. The price
+   gives way first: the old price goes above the new one, and the buttons keep their size. */
+.gameCard .cardFoot {
+  gap: 6px;
+}
+
+.gameCard .cardFoot .price {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 0 6px;
+}
+
+.gameCard .cardFoot > button {
+  flex: none;
+}
+
 .price s {
   color: var(--muted);
   font-size: 12px;
