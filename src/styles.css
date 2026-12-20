@@ -1005,6 +1005,51 @@ input[type="range"] {
   color: var(--skip);
 }
 
+.changeNote {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 6px 18px 0;
+  color: var(--text);
+  font: 12.5px var(--mono);
+}
+
+.changeNote:empty {
+  margin: 0;
+}
+
+.changeNote b {
+  font-weight: 650;
+}
+
+.changeNote .gained b {
+  color: var(--deal);
+}
+
+.changeNote .lost b {
+  color: var(--skip);
+}
+
+.plannerLines li.gained {
+  animation: gained 1.8s ease-out;
+}
+
+.plannerLines li.lost {
+  animation: lost 1.8s ease-out;
+}
+
+@keyframes gained {
+  from {
+    background: color-mix(in srgb, var(--deal) 20%, transparent);
+  }
+}
+
+@keyframes lost {
+  from {
+    background: color-mix(in srgb, var(--skip) 16%, transparent);
+  }
+}
+
 .inHaul {
   margin-left: 8px;
   padding: 1px 7px;

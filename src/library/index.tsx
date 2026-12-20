@@ -182,6 +182,36 @@ const DealGrid = defineComponent({
   },
 });
 
+/**
+ * What the shopper's last pin, tick or budget drag did to the plan. A refit can drop four games to make
+ * room for one, and without this the shopper has to scan every row to find out which.
+ * A burst of changes (a slider drag) is compared against the plan from before the burst began.
+ */
+function usePlanChange(chosen: number[]) {
+  const before = useRef<number[] | null>(null);
+  const quiet = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [change, setChange] = useState<{ added: number[]; removed: number[] } | null>(null);
+  const [burst, setBurst] = useState(0);
+  const key = chosen.join(",");
+  useEffect(() => {
+    const start = before.current;
+    if (!start) return;
+    const added = chosen.filter((id) => !start.includes(id));
+    const removed = start.filter((id) => !chosen.includes(id));
+    setChange(added.length || removed.length ? { added, removed } : null);
+  }, [key, burst]);
+  useEffect(() => () => clearTimeout(quiet.current), []);
+  const touch = () => {
+    if (!before.current) {
+      before.current = chosen;
+      setBurst((n) => n + 1);
+    }
+    clearTimeout(quiet.current);
+    quiet.current = setTimeout(() => (before.current = null), 1500);
+  };
+  return { change, touch };
+}
+
 const BudgetPlanner = defineComponent({
   name: "BudgetPlanner",
   description:
@@ -226,6 +256,11 @@ const BudgetPlanner = defineComponent({
     // Only pins can push the plan past the budget: a pin means "I am buying this either way".
     const over = spent > limit;
     const without = (id: number) => (list: number[]) => list.filter((other) => other !== id);
+    const { change, touch } = usePlanChange(chosen);
+    const names = (ids: number[]) => {
+      const list = ids.map((id) => store.get(id)?.name).filter((name): name is string => !!name);
+      return list.length > 4 ? list.slice(0, 3).join(", ") + " and " + (list.length - 3) + " more" : list.join(", ");
+    };
 
     return (
       <section className="planner">
@@ -239,7 +274,10 @@ const BudgetPlanner = defineComponent({
             max={ceiling}
             step={ceiling > 2000 ? 50 : 5}
             value={Math.min(limit, ceiling)}
-            onChange={(event) => budget.setValue(Number(event.target.value))}
+            onChange={(event) => {
+              touch();
+              budget.setValue(Number(event.target.value));
+            }}
           />
         </div>
         <div
@@ -255,10 +293,29 @@ const BudgetPlanner = defineComponent({
           </span>
           <span>{over ? formatMoney(spent - limit, money) + " over budget" : formatMoney(limit - spent, money) + " left"}</span>
         </p>
+        <p className="changeNote" role="status">
+          {change && change.added.length > 0 && (
+            <span className="gained">
+              <b>+ Added</b> {names(change.added)}
+            </span>
+          )}
+          {change && change.removed.length > 0 && (
+            <span className="lost">
+              <b>− Dropped</b> {names(change.removed)}
+            </span>
+          )}
+        </p>
         <ul className="plannerLines">
           {lines.map(({ pick, game, off, pin, fits }) =>
             game ? (
-              <li key={pick.props.appId} className={(fits ? "in" : off ? "off" : "out") + (pin ? " pinned" : "")}>
+              <li
+                key={pick.props.appId}
+                className={
+                  (fits ? "in" : off ? "off" : "out") +
+                  (pin ? " pinned" : "") +
+                  (change?.added.includes(game.appId) ? " gained" : change?.removed.includes(game.appId) ? " lost" : "")
+                }
+              >
                 <label>
                   <input
                     type="checkbox"
@@ -266,6 +323,7 @@ const BudgetPlanner = defineComponent({
                     checked={fits}
                     disabled={!fits && !off}
                     onChange={() => {
+                      touch();
                       setPinned(without(game.appId));
                       setSkipped((list) => (off ? without(game.appId)(list) : [...list, game.appId]));
                     }}
@@ -288,6 +346,7 @@ const BudgetPlanner = defineComponent({
                     title={pin ? "Unpin " + game.name : "Always buy " + game.name + ", and fit the rest around it"}
                     aria-label={(pin ? "Unpin " : "Pin ") + game.name}
                     onClick={() => {
+                      touch();
                       setSkipped(without(game.appId));
                       setPinned((list) => (pin ? without(game.appId)(list) : [...list, game.appId]));
                     }}
