@@ -1393,8 +1393,14 @@ input[type="range"] {
 }
 
 .priceCheck h3 {
-  margin: 0 0 10px;
+  margin: 0 0 6px;
   font-size: 17px;
+}
+
+.priceCheck .dealLine {
+  margin: 0 0 12px;
+  color: var(--text);
+  font-size: 14.5px;
 }
 
 .priceCheck.low h3::before,

@@ -28,3 +28,19 @@ export function toHistory(appId: number, detail: CheapSharkGame, steamUsd: numbe
     atLowest: lowestUsd !== null && steamUsd !== null && steamUsd <= lowestUsd + 0.01,
   };
 }
+
+/**
+ * What the record low says about buying today, apart from whether the game is good. A low from
+ * years ago says little about the next sale; one from the last year or so says one may come.
+ */
+export type DealCall = { kind: "low" | "near" | "recent" | "old" | "undated"; savingUsd: number };
+
+export function dealCall(history: PriceHistory, nowSeconds: number): DealCall | null {
+  const { steamUsd, lowestUsd, lowestDate } = history;
+  if (steamUsd === null || lowestUsd === null) return null;
+  if (history.atLowest) return { kind: "low", savingUsd: 0 };
+  const savingUsd = Math.round((steamUsd - lowestUsd) * 100) / 100;
+  if (steamUsd <= lowestUsd * 1.05 + 0.01) return { kind: "near", savingUsd };
+  if (lowestDate === null) return { kind: "undated", savingUsd };
+  return { kind: nowSeconds - lowestDate < 400 * 86_400 ? "recent" : "old", savingUsd };
+}

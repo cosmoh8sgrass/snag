@@ -17,6 +17,7 @@ import { fit, fitItems } from "../../shared/fit";
 import { kindOf, overlaps } from "../../shared/haul";
 import type { Friend, Game, Moment, PriceHistory, Take, Thread, Video, Voice } from "../../shared/types";
 import { compactCount, formatMoney, formatValue, shortDate } from "../lib/format";
+import { dealCall } from "../../shared/history";
 import { PlayersContext, useGame, useHaul } from "./context";
 import { CardSkeleton, GameCard, Icon, PlanButton, PriceTag, ReviewChip } from "./parts";
 import { findWhere, TAPPABLE, WhereCard, whereNote, type WhereTarget } from "./where";
@@ -596,13 +597,25 @@ const PriceCheck = defineComponent({
     // A new record low is below the old one, so neither price can be assumed to be the longer bar.
     const top = Math.max(history.steamUsd, history.lowestUsd, 0.01);
     const share = (value: number) => (value / top) * 100 + "%";
+    const name = game?.name ?? "This game";
+    const when = history.lowestDate ? shortDate(history.lowestDate) : "";
+    const deal = dealCall(history, Date.now() / 1000);
+    // The verdict above judges the game; this line judges today's price, so a "buy" and a recent,
+    // lower price are not left for the shopper to square.
+    const [headline, line] =
+      deal?.kind === "low"
+        ? [name + " has never been cheaper", "On price alone, this is the time to buy."]
+        : deal?.kind === "near"
+          ? [name + " is close to its lowest price", "It sold for " + usd(history.lowestUsd) + (when ? " in " + when : "") + ", only " + usd(deal.savingUsd) + " less. On price alone, now is a fine time to buy."]
+          : deal?.kind === "recent"
+            ? [name + " was cheaper in " + when, "It sold for " + usd(history.lowestUsd) + " then, " + usd(deal.savingUsd) + " less than today. On price alone, waiting for the next sale could pay off."]
+            : deal?.kind === "old"
+              ? [name + " has been cheaper before", "Its record low of " + usd(history.lowestUsd) + " is from " + when + ", too long ago to say much about the next sale."]
+              : [name + " has been cheaper before", "It has sold for " + usd(history.lowestUsd) + ", " + usd(deal?.savingUsd ?? 0) + " less than today."];
     return (
-      <section className={"priceCheck " + (history.atLowest ? "low" : "high")}>
-        <h3>
-          {history.atLowest
-            ? (game?.name ?? "This game") + " has never been cheaper"
-            : (game?.name ?? "This game") + " has been cheaper before"}
-        </h3>
+      <section className={"priceCheck " + (deal?.kind === "low" || deal?.kind === "near" ? "low" : "high")}>
+        <h3>{headline}</h3>
+        <p className="dealLine">{line}</p>
         <div className="checkBars">
           <div>
             <span>Steam today (US)</span>
