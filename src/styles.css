@@ -1094,8 +1094,8 @@ input[type="range"] {
 /* The pin stays at full strength on a faded row: it is how a game that does not fit gets back in. */
 .plannerLines li.out > label,
 .plannerLines li.out > .price,
-.plannerLines li.off > label,
-.plannerLines li.off > .price {
+.plannerLines li.skipped > label,
+.plannerLines li.skipped > .price {
   opacity: 0.42;
 }
 

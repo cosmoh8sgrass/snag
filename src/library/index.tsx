@@ -311,7 +311,7 @@ const BudgetPlanner = defineComponent({
               <li
                 key={pick.props.appId}
                 className={
-                  (fits ? "in" : off ? "off" : "out") +
+                  (fits ? "in" : off ? "skipped" : "out") +
                   (pin ? " pinned" : "") +
                   (change?.added.includes(game.appId) ? " gained" : change?.removed.includes(game.appId) ? " lost" : "")
                 }
