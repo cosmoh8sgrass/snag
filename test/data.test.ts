@@ -122,6 +122,25 @@ test("a thread in the game's own subreddit ranks above one in another game's sub
   assert.equal(bestFirst([success, asked], "worth it")[0], asked, "a thread that asks the question still wins");
 });
 
+test("a thread where the name means another product ranks below the game's own and its series' subreddit", () => {
+  // From real searches on the sample home: Deadlock has a hero called Celeste, and AYN sells a handheld called the Portal 2.
+  const celeste = "Celeste";
+  const hero = { ...thread("Is Celeste worth if idk how to air strafe?", 178), game: celeste, source: "r/DeadlockTheGame" };
+  const music = { ...thread("What Makes Celeste's Music So Memorable?", 10), game: celeste, source: "r/celestegame" };
+  const ask = { ...thread("Should I get Celeste on computer?", 15), game: celeste, source: "r/celestegame" };
+  assert.equal(bestFirst([hero, music, ask], "worth it")[0], ask);
+
+  const portal = "Portal 2";
+  const handheld = { ...thread("Is it worth upgrading to odin 3 portal as a portal 2 user?", 35), game: portal, source: "r/OdinHandheld" };
+  const series = { ...thread("Is Portal 2 worth getting 100% achievements after finishing the story?", 13), game: portal, source: "r/Portal" };
+  assert.equal(bestFirst([handheld, series], "worth it")[0], series);
+
+  const rdr = "Red Dead Redemption 2";
+  const elsewhere = { ...thread("Is Red Dead Redemption 2 worth it?", 300), game: rdr, source: "r/fo76" };
+  const short = { ...thread("Is Red Dead Redemption 2 worth it?", 40), game: rdr, source: "r/RDR2" };
+  assert.equal(bestFirst([elsewhere, short], "worth it")[0], short, "an acronym subreddit is the game's own too");
+});
+
 const comment = (author: string, html: string) => ({
   author,
   link: "https://www.reddit.com/r/x/comments/1/t/" + author.slice(2) + "/",

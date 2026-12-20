@@ -157,6 +157,14 @@ const CONSOLE = /\b(switch|ps4|ps5|playstation|xbox|nintendo|mobile|ios|android|
 const CONSOLE_SUBREDDIT = /^(nintendo|switch|ps4|ps5|playstation|xbox|iosgaming|androidgaming|mobilegaming)/i;
 const PC = /\b(pc|steam|deck)\b/;
 const ADD_ON = /\b(dlc|expansion|season pass)\b/;
+// Subreddits about games in general, where a thread that names a game is about that game.
+const GENERAL = new Set([
+  "patientgamers", "gaming", "games", "truegaming", "steam", "pcgaming", "pcmasterrace", "steamdeck",
+  "shouldibuythisgame", "gamingsuggestions", "gamesuggestions", "gamerecommendations", "indiegaming",
+  "roguelites", "roguelikes", "metroidvania", "jrpg", "crpg", "cozygamers", "couchcoop", "gamedeals",
+]);
+// "Should I get it?" is the shopper's own question, whether or not the thread says "worth".
+const BUYING = /\b(should i (get|buy|play)|buy(ing)? it|worth)\b/;
 
 /**
  * The thread to open first is one that asks the shopper's own question and drew many answers.
@@ -172,20 +180,29 @@ export function bestFirst(threads: Thread[], topic: string): Thread[] {
     const console = (CONSOLE.test(title) || CONSOLE_SUBREDDIT.test(thread.source.slice(2))) && !PC.test(title);
     return console || (ADD_ON.test(title) && !askedAboutAddOn);
   };
-  // Players in the game's own subreddit talk about the game. Another game's subreddit names it in passing,
-  // and its answers are about that other game.
+  // Players in the game's own subreddit talk about the game: r/celestegame, the series' r/Portal for Portal 2,
+  // or r/RDR2. Another game's or product's subreddit uses the name for something else, such as Deadlock's
+  // hero Celeste or the AYN Portal 2 handheld, and its answers are about that.
   const atHome = (thread: Thread) => {
-    const squash = (text: string) => plain(text).replace(/ /g, "");
-    const name = squash(thread.game);
-    return [name, name + "game", name + "thegame"].includes(squash(thread.source.slice(2)));
+    const name = plain(thread.game).replace(/ /g, "");
+    const sub = plain(thread.source.slice(2)).replace(/ /g, "").replace(/(the)?game$/, "");
+    const initials = plain(thread.game)
+      .split(" ")
+      .map((word) => (/^\d+$/.test(word) ? word : word[0]))
+      .join("");
+    const sequel = name.startsWith(sub) && sub.length >= 4 && /^(\d+|[ivx]+)$/.test(name.slice(sub.length));
+    return sub === name || (initials.length >= 3 && sub === initials) || sequel;
   };
+  const elsewhere = (thread: Thread) => !atHome(thread) && !GENERAL.has(thread.source.slice(2).toLowerCase());
+  const asksToBuy = /\bworth\b/.test(plain(topic));
   const score = (thread: Thread) => {
     const title = plain(thread.title);
     return (
-      (wanted.some((word) => title.includes(word)) ? 2 : 0) +
+      (wanted.some((word) => title.includes(word)) || (asksToBuy && BUYING.test(title)) ? 2 : 0) +
       (thread.title.includes("?") ? 1 : 0) +
       Math.min(Math.log10(thread.replies + 1), 2.5) +
       (atHome(thread) ? 1 : 0) -
+      (elsewhere(thread) ? 3 : 0) -
       (offTopic(thread) ? 3 : 0)
     );
   };
@@ -217,7 +234,7 @@ export async function playerVoices(
   if (!env.MONID_API_KEY) return { rows: [], receipts: [], notice: NO_KEY };
   const name = spokenNames(game.slice(0, 120))[0];
   const query = ('"' + name + '" ' + topic).trim().slice(0, 160);
-  const { value, hit, ms } = await shared(env, "threads-v7-" + query.toLowerCase(), WEEK, async () => {
+  const { value, hit, ms } = await shared(env, "threads-v8-" + query.toLowerCase(), WEEK, async () => {
     const [{ output, usd }, listed] = await Promise.all([
       run(env, {
         ...SEARCH,
