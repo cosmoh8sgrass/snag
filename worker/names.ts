@@ -5,6 +5,8 @@ import { getGames, searchStore } from "./steam.ts";
 export const plain = (text: string) =>
   text.toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 
+const EDITION = /\b(edition|cut|remastered|goty|game of the year|anniversary)\b/i;
+
 /**
  * The names players use for a game, the likeliest first. "The Witcher 3: Wild Hunt - Complete
  * Edition" is "The Witcher 3" on Reddit, and "Hollow Knight: Silksong" is "Silksong", but never
@@ -16,6 +18,8 @@ export function spokenNames(game: string): string[] {
   if (colon < 0) return [full];
   const series = full.slice(0, colon).trim();
   const subtitle = full.slice(colon + 2).trim();
+  // "Sea of Stars: Sunset Edition" is still "Sea of Stars": the label names a version, not another game.
+  if (EDITION.test(subtitle)) return [series, full];
   const names: string[] = [];
   // A series name stands for this game only when it carries a number or is one distinctive word.
   if (/\d/.test(series) || (!series.includes(" ") && series.length >= 5)) names.push(series);

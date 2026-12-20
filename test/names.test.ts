@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Game } from "../shared/types.ts";
-import { candidates, nameMatches } from "../worker/names.ts";
+import { candidates, nameMatches, spokenNames } from "../worker/names.ts";
 
 const WISHLIST = [{ appId: 1, name: "Hades II" } as Game, { appId: 2, name: "Hades" } as Game];
 const phrases = (question: string) => candidates(question, WISHLIST).flatMap((c) => [c.whole, ...c.parts]).filter(Boolean);
@@ -36,4 +36,10 @@ test("a store result counts only when it is the game that was asked for", () => 
   assert.ok(!nameMatches("summer", "Summer in Mara"), "one stray word is not a game");
   assert.ok(!nameMatches("elden ring", "ELDEN RING Original Soundtrack"), "a soundtrack is not the game");
   assert.ok(!nameMatches("hades", "Hades II", true), "a sequel is not an exact match for the first game");
+});
+
+test("an edition after a colon does not hide the game's own name", () => {
+  // Steam lists Sea of Stars as "Sea of Stars: Sunset Edition", next to "Infinite Space III: Sea of Stars".
+  assert.ok(nameMatches("sea of stars", "Sea of Stars: Sunset Edition", true));
+  assert.equal(spokenNames("Sea of Stars: Sunset Edition")[0], "Sea of Stars", "Reddit and YouTube are searched by this name");
 });
