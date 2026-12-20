@@ -1,3 +1,4 @@
+import { lookupCost } from "../shared/receipts.ts";
 import type { Receipt, Thread, Voice } from "../shared/types.ts";
 import { shared, WEEK } from "./cache.ts";
 import type { Env } from "./env.ts";
@@ -249,8 +250,7 @@ export async function playerVoices(
   });
   return {
     rows: value.rows,
-    // A cached answer was paid for once; showing it again costs nothing.
-    receipts: [{ label: "Reddit threads: " + name + (topic ? " · " + topic : ""), ...SEARCH, usd: hit ? 0 : value.usd, cached: hit, monid: true, ms }],
+    receipts: [{ label: "Reddit threads: " + name + (topic ? " · " + topic : ""), ...SEARCH, ...lookupCost(value.usd, hit), monid: true, ms }],
   };
 }
 
@@ -323,6 +323,6 @@ export async function threadAnswers(
   });
   return {
     rows: value.rows,
-    receipts: [{ label: "Answers in the top thread", ...POST, usd: hit ? 0 : value.usd, cached: hit, monid: true, ms }],
+    receipts: [{ label: "Answers in the top thread", ...POST, ...lookupCost(value.usd, hit), monid: true, ms }],
   };
 }

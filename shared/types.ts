@@ -119,6 +119,8 @@ export type Receipt = {
   monid: boolean;
   /** How long the lookup took on the server, in milliseconds. */
   ms?: number;
+  /** For a cached lookup, what it cost when it was first made. */
+  savedUsd?: number;
 };
 
 export type ToolResult<T> = T & { receipts?: Receipt[] };

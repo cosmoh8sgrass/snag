@@ -1,3 +1,4 @@
+import { lookupCost } from "../shared/receipts.ts";
 import type { Moment, Receipt, Video } from "../shared/types.ts";
 import { shared, WEEK } from "./cache.ts";
 import type { Env } from "./env.ts";
@@ -85,7 +86,7 @@ export async function reviewVideos(
   });
   return {
     rows: value.rows,
-    receipts: [{ label: "Review videos: " + name, ...SEARCH, usd: hit ? 0 : value.usd, cached: hit, monid: true, ms }],
+    receipts: [{ label: "Review videos: " + name, ...SEARCH, ...lookupCost(value.usd, hit), monid: true, ms }],
   };
 }
 
@@ -196,7 +197,7 @@ export async function videoMoments(
     (value) => value.parts.length > 0,
   );
   const receipts: Receipt[] = [
-    { label: "Transcript of the review", ...TRANSCRIPT, usd: transcript.hit ? 0 : transcript.value.usd, cached: transcript.hit, monid: true, ms: transcript.ms },
+    { label: "Transcript of the review", ...TRANSCRIPT, ...lookupCost(transcript.value.usd, transcript.hit), monid: true, ms: transcript.ms },
   ];
   const { parts, title, channel } = transcript.value;
   if (!env.LLM_API_KEY || parts.length < 3) return { moments: [], receipts };

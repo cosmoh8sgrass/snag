@@ -1,6 +1,7 @@
 import { Renderer, type ActionEvent } from "@openuidev/react-lang";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { isBroad } from "../shared/haul";
+import { receiptTotals } from "../shared/receipts";
 import type { Health, Receipt, Session, Taste } from "../shared/types";
 import { callTool, getGames, getHealth, openSession, streamScreen } from "./lib/api";
 import { formatMoney, timeLeft } from "./lib/format";
@@ -550,9 +551,7 @@ export function App() {
   const spent = planGames.reduce((sum, g) => sum + (g.priced ? g.price : 0), 0);
   const savedAmount = planGames.reduce((sum, g) => sum + g.saving, 0);
   const starters = Object.values(starterQuestions(session, budget)).filter(Boolean);
-  const paid = screen?.receipts.reduce((sum, r) => sum + r.usd, 0) ?? 0;
-  const monidCalls = screen?.receipts.filter((r) => r.monid).length ?? 0;
-  const monidCached = screen?.receipts.filter((r) => r.monid && r.cached).length ?? 0;
+  const { paid, saved: savedByCache, monid: monidCalls, monidCached } = receiptTotals(screen?.receipts ?? []);
 
   return (
     <HaulContext.Provider value={haul}>
@@ -841,6 +840,7 @@ export function App() {
                             <span className="took">{took(r.ms)}</span>
                           </>
                         )}
+                        {r.cached && !!r.savedUsd && " · " + usd(r.savedUsd) + " the first time"}
                       </small>
                     </span>
                     <span>{r.usd > 0 ? usd(r.usd) : r.cached ? "cached" : "free"}</span>
@@ -867,6 +867,12 @@ export function App() {
                 <dt>This screen</dt>
                 <dd>{paid > 0 ? usd(paid) : "free"}</dd>
               </div>
+              {savedByCache > 0 && (
+                <div>
+                  <dt>Saved by the cache</dt>
+                  <dd>{usd(savedByCache)}</dd>
+                </div>
+              )}
               {monidCalls > 0 && (
                 <div>
                   <dt>Monid lookups</dt>
