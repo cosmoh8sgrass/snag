@@ -615,7 +615,7 @@ const isThread = (row: unknown): row is Thread =>
   !!row && typeof row === "object" && typeof (row as Thread).title === "string" && typeof (row as Thread).url === "string";
 
 
-function TakeColumn({ side, points }: { side: "buy" | "wait"; points: Take["buy"] }) {
+function TakeColumn({ side, points, read }: { side: "buy" | "wait"; points: Take["buy"]; read: number }) {
   return (
     <div className={"takeCol " + side}>
       <h3>
@@ -633,7 +633,10 @@ function TakeColumn({ side, points }: { side: "buy" | "wait"; points: Take["buy"
           ))}
         </ul>
       ) : (
-        <p>{side === "buy" ? "Nobody in this thread made the case for buying." : "Nobody in this thread said to hold off."}</p>
+        // Only some answers are read, so an empty side speaks for those, not the whole thread.
+        <p>
+          {"None of the " + read + " answers read " + (side === "buy" ? "made the case for buying." : "said to hold off.")}
+        </p>
       )}
     </div>
   );
@@ -733,10 +736,10 @@ function ThreadView(props: {
           )}
           {take && take !== "pending" && (
             <div className="take">
-              <TakeColumn side="buy" points={take.buy} />
-              <TakeColumn side="wait" points={take.wait} />
+              <TakeColumn side="buy" points={take.buy} read={quotes.length} />
+              <TakeColumn side="wait" points={take.wait} read={quotes.length} />
               <small>
-                Summed up from {quotes.length} answers in this thread. Each point links to the comment it comes from.
+                Summed up from {quotes.length} of the thread's answers. Each point links to the comment it comes from.
               </small>
             </div>
           )}
