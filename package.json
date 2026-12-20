@@ -2,6 +2,7 @@
   "name": "snag",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "spec": "openui generate src/library/index.tsx --spec --no-telemetry --out src/generated/spec.json",

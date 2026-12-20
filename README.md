@@ -183,3 +183,7 @@ One Cloudflare Pages project serves the app, and its Worker serves the API. Mode
 - A first-time verdict makes two extra model calls: the summary of player answers and the review moments.
 - Some reviews have no transcript. Those still play, without moments.
 - Two games count as the same kind when they share one of their two leading Steam tags, so the call is only as good as the tags.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
