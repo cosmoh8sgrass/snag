@@ -13,7 +13,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { z } from "zod/v4";
-import { fit } from "../../shared/fit";
+import { fit, fitItems } from "../../shared/fit";
 import { kindOf, overlaps } from "../../shared/haul";
 import type { Friend, Game, Moment, PriceHistory, Take, Thread, Video, Voice } from "../../shared/types";
 import { compactCount, formatMoney, formatValue, shortDate } from "../lib/format";
@@ -238,9 +238,7 @@ const BudgetPlanner = defineComponent({
       pin: pinned.includes(pick.props.appId),
     }));
     const bought = fit(
-      rows
-        .filter((row) => row.game?.priced)
-        .map((row) => ({ id: row.pick.props.appId, price: row.game!.price, pinned: row.pin, skipped: row.off })),
+      fitItems(rows.map((row) => ({ id: row.pick.props.appId, game: row.game, pinned: row.pin, skipped: row.off }))),
       limit,
     );
     const lines = rows.map((row) => ({ ...row, fits: bought.has(row.pick.props.appId) }));
@@ -334,7 +332,13 @@ const BudgetPlanner = defineComponent({
                       {game.name}
                       {plan.includes(game.appId) && <em className="inHaul">In haul</em>}
                     </b>
-                    <small>{fits || off ? pick.props.reason : "Does not fit this budget. Pin it to buy it anyway."}</small>
+                    <small>
+                      {fits || off
+                        ? pick.props.reason
+                        : game.priced
+                          ? "Does not fit this budget. Pin it to buy it anyway."
+                          : "Not for sale yet, so it is left out of the plan."}
+                    </small>
                   </span>
                 </label>
                 <PriceTag game={game} />
@@ -364,7 +368,7 @@ const BudgetPlanner = defineComponent({
         <div className="plannerFoot">
           <div>
             <span>
-              {chosen.length} games · <b>{formatMoney(spent, money)}</b>
+              {chosen.length} {chosen.length === 1 ? "game" : "games"} · <b>{formatMoney(spent, money)}</b>
             </span>
             <small>{formatMoney(saved, money)} saved against full price</small>
           </div>

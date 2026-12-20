@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fit, type FitItem } from "../shared/fit.ts";
+import { fit, fitItems, type FitItem } from "../shared/fit.ts";
 
 const item = (id: number, price: number, extra: Partial<FitItem> = {}): FitItem => ({ id, price, pinned: false, skipped: false, ...extra });
 const ids = (set: Set<number>) => [...set].sort((a, b) => a - b);
@@ -29,4 +29,16 @@ test("equal sets go to the one with the higher-ranked pick", () => {
 
 test("everything is bought when everything fits", () => {
   assert.deepEqual(ids(fit([item(1, 10), item(2, 10), item(3, 10)], 60)), [1, 2, 3]);
+});
+
+test("a free game is always in the plan, even on no budget, and a game with no price yet never is", () => {
+  // Seen on a real wishlist: a free game was faded out as "Does not fit this budget".
+  const game = (priced: boolean, free: boolean, price: number) => ({ priced, free, price });
+  const rows = [
+    { id: 1, game: game(false, true, 0), pinned: false, skipped: false },
+    { id: 2, game: game(false, false, 0), pinned: false, skipped: false },
+    { id: 3, game: game(true, false, 40), pinned: false, skipped: false },
+  ];
+  assert.deepEqual(ids(fit(fitItems(rows), 60)), [1, 3]);
+  assert.deepEqual(ids(fit(fitItems(rows), 0)), [1]);
 });

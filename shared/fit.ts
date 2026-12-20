@@ -1,6 +1,15 @@
 /** One row of a budget plan, in the order the picks were ranked: best first. */
 export type FitItem = { id: number; price: number; pinned: boolean; skipped: boolean };
 
+type PlanRow = { id: number; game?: { priced: boolean; free: boolean; price: number }; pinned: boolean; skipped: boolean };
+
+/** The rows a plan can buy. A free game costs nothing, so it is always in; a game with no price yet cannot be bought. */
+export function fitItems(rows: PlanRow[]): FitItem[] {
+  return rows
+    .filter((row) => row.game && (row.game.priced || row.game.free))
+    .map((row) => ({ id: row.id, price: row.game!.priced ? row.game!.price : 0, pinned: row.pinned, skipped: row.skipped }));
+}
+
 // Beyond this many open picks the exact search is skipped for speed; a plan lists 8 to 12.
 const EXACT_LIMIT = 14;
 
@@ -21,7 +30,7 @@ export function fit(items: FitItem[], budget: number): Set<number> {
   const open = items
     .map((item, index) => ({ id: item.id, cents: Math.round(item.price * 100), worth: items.length - index, item }))
     .filter((entry) => !entry.item.pinned && !entry.item.skipped && entry.cents <= left);
-  if (left <= 0 || !open.length) return chosen;
+  if (!open.length) return chosen;
 
   const exact = open.slice(0, EXACT_LIMIT);
   let best = 0;
