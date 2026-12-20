@@ -6,7 +6,7 @@ Snag is a Steam sale copilot. Paste a Steam profile, or use the sample wishlist,
 
 **Try it:** https://getsnag.pages.dev (no account needed, pick "Try a sample wishlist").
 
-**The demo, 69 seconds:**
+**Demo video (72 s, updated):** https://youtu.be/_yiAJ6s5oLA
 
 https://github.com/user-attachments/assets/e8e653bb-7edd-4b1b-807a-750e993891ac
 
@@ -38,7 +38,7 @@ Built by cosmo for [Burn The Chat](https://www.burnthechat.com), the OpenUI buil
 
 ![A haul check: the total against the budget, games of the same kind flagged, and playtime per game](docs/haul.jpeg)
 
-![A verdict on a game that is not on the wishlist, with the price record and the data receipt](docs/verdict.jpeg)
+![A verdict with the price record, buying call and the data receipt](docs/verdict.jpeg)
 
 ![What players say: reasons to buy and reasons to wait, each linked to its Reddit comment](docs/players.jpeg)
 
