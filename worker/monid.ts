@@ -158,6 +158,8 @@ const CONSOLE = /\b(switch|ps4|ps5|playstation|xbox|nintendo|mobile|ios|android|
 const CONSOLE_SUBREDDIT = /^(nintendo|switch|ps4|ps5|playstation|xbox|iosgaming|androidgaming|mobilegaming)/i;
 const PC = /\b(pc|steam|deck)\b/;
 const ADD_ON = /\b(dlc|expansion|season pass)\b/;
+// A thread about a pricier edition weighs its extras and price, though its answers still judge the game.
+const EDITION = /\b(bundle|goty|(complete|deluxe|definitive|ultimate|gold|premium|anniversary|game of the year) edition)\b/;
 // Subreddits about games in general, where a thread that names a game is about that game.
 const GENERAL = new Set([
   "patientgamers", "gaming", "games", "truegaming", "steam", "pcgaming", "pcmasterrace", "steamdeck",
@@ -174,13 +176,17 @@ const BUYING = /\b(should i (get|buy|play)|buy(ing)? it|worth)\b/;
 export function bestFirst(threads: Thread[], topic: string): Thread[] {
   const wanted = plain(topic).split(" ").filter((word) => word.length >= 4);
   const askedAboutAddOn = ADD_ON.test(plain(topic));
+  const askedAboutEdition = EDITION.test(plain(topic));
   // The shopper buys the game on Steam. A thread about a console port weighs that console's frame rate
   // and price, and one about a DLC weighs the DLC.
+  const withoutName = (thread: Thread) => (" " + plain(thread.title) + " ").replace(" " + plain(thread.game) + " ", " ");
   const offTopic = (thread: Thread) => {
-    const title = (" " + plain(thread.title) + " ").replace(" " + plain(thread.game) + " ", " ");
+    const title = withoutName(thread);
     const console = (CONSOLE.test(title) || CONSOLE_SUBREDDIT.test(thread.source.slice(2))) && !PC.test(title);
     return console || (ADD_ON.test(title) && !askedAboutAddOn);
   };
+  // Below a thread that asks about the game itself, but above one that does not ask the question at all.
+  const otherEdition = (thread: Thread) => EDITION.test(withoutName(thread)) && !askedAboutEdition;
   // Players in the game's own subreddit talk about the game: r/celestegame, the series' r/Portal for Portal 2,
   // or r/RDR2. Another game's or product's subreddit uses the name for something else, such as Deadlock's
   // hero Celeste or the AYN Portal 2 handheld, and its answers are about that.
@@ -204,7 +210,8 @@ export function bestFirst(threads: Thread[], topic: string): Thread[] {
       Math.min(Math.log10(thread.replies + 1), 2.5) +
       (atHome(thread) ? 1 : 0) -
       (elsewhere(thread) ? 3 : 0) -
-      (offTopic(thread) ? 3 : 0)
+      (offTopic(thread) ? 3 : 0) -
+      (otherEdition(thread) ? 1.5 : 0)
     );
   };
   return threads
@@ -249,7 +256,8 @@ export async function playerVoices(
     return { rows: gameThreads(posts, game.slice(0, 120), topic, listed.map((item) => item.name)), usd };
   });
   return {
-    rows: value.rows,
+    // Rows were ranked when they were stored; ranking them again applies today's rules without a new search.
+    rows: bestFirst(value.rows, topic),
     receipts: [{ label: "Reddit threads: " + name + (topic ? " · " + topic : ""), ...SEARCH, ...lookupCost(value.usd, hit), monid: true, ms }],
   };
 }

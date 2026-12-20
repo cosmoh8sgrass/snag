@@ -106,6 +106,20 @@ test("a thread about a console port or a DLC ranks below one about the game a St
   assert.equal(bestFirst([dlc, plainAsk], "is the dlc worth it")[0], dlc, "unless the shopper asked about the DLC");
 });
 
+test("a thread about a pricier edition ranks below one about the game itself", () => {
+  // From the demo: "Is Dredge worth it?" opened a thread on the Complete Edition, whose answers weighed its DLC and price.
+  const complete = { ...thread("Should I get Dredge Complete Edition?", 60), game: "DREDGE" };
+  const plainAsk = { ...thread("Is Dredge worth it?", 14), game: "DREDGE" };
+  assert.equal(bestFirst([complete, plainAsk], "worth it")[0], plainAsk);
+  assert.equal(bestFirst([plainAsk, complete], "is the complete edition worth it")[0], complete, "unless the shopper asked about that edition");
+  const ownName = { ...thread("Is Hogwarts Legacy Deluxe Edition worth it?", 30), game: "Hogwarts Legacy Deluxe Edition" };
+  const other = { ...thread("Hogwarts Legacy Deluxe Edition: my review", 12), game: "Hogwarts Legacy Deluxe Edition" };
+  assert.equal(bestFirst([other, ownName], "worth it")[0], ownName, "an edition the store sells by that name is the game itself");
+  // The rest of the real Dredge search: a thread that never asks the question still ranks below the edition one.
+  const saves = { ...thread("Does anyone have any input on why small devs like dredge and Dave the diver don't have cross platform saves?", 11), game: "DREDGE" };
+  assert.equal(bestFirst([saves, complete], "worth it")[0], complete);
+});
+
 test("a thread in the game's own subreddit ranks above one in another game's subreddit that names it in passing", () => {
   // From a real search for Disco Elysium "worth it": the r/outerwilds thread asks why Outer Wilds fans are not
   // pointed at Disco Elysium, and its answers are about Outer Wilds.
