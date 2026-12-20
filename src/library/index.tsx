@@ -270,12 +270,26 @@ const BudgetPlanner = defineComponent({
       const list = ids.map((id) => store.get(id)?.name).filter((name): name is string => !!name);
       return list.length > 4 ? list.slice(0, 3).join(", ") + " and " + (list.length - 3) + " more" : list.join(", ");
     };
+    const countWord = chosen.length === 1 ? "game" : "games";
+    const spentNote =
+      "Sum of today's live Steam prices for the " +
+      chosen.length +
+      " " +
+      countWord +
+      " ticked below, refit in your browser around your pins and budget. No model wrote this total.";
+    const savedNote =
+      "Sum of today's live Steam discounts (full price minus sale price) across the " + chosen.length + " ticked " + countWord + ".";
+    const leftNote = over
+      ? "How far your pinned games go past your " + formatMoney(limit, money) + " budget, from today's live Steam prices."
+      : "Your " + formatMoney(limit, money) + " budget minus the " + formatMoney(spent, money) + " total of the ticked games, worked out in your browser.";
 
     return (
       <section className="planner">
         <div className="plannerHead">
           <label htmlFor="planner-budget">Budget</label>
-          <strong>{formatMoney(limit, money)}</strong>
+          <strong {...whereNote("Your budget ($budget), synced with the receipt on the right. Drag the slider to refit the plan with no model call.")}>
+            {formatMoney(limit, money)}
+          </strong>
           <input
             id="planner-budget"
             type="range"
@@ -296,11 +310,13 @@ const BudgetPlanner = defineComponent({
         >
           <span style={{ width: (limit > 0 ? Math.min(spent / limit, 1) * 100 : over ? 100 : 0) + "%" }} />
         </div>
-        <p className={"meterNote" + (over ? " over" : "")} aria-hidden="true">
+        <p className={"meterNote" + (over ? " over" : "")}>
           <span>
-            <b>{formatMoney(spent, money)}</b> on {chosen.length} {chosen.length === 1 ? "game" : "games"}
+            <b {...whereNote(spentNote)}>{formatMoney(spent, money)}</b> on {chosen.length} {countWord}
           </span>
-          <span>{over ? formatMoney(spent - limit, money) + " over budget" : formatMoney(limit - spent, money) + " left"}</span>
+          <span {...whereNote(leftNote)}>
+            {over ? formatMoney(spent - limit, money) + " over budget" : formatMoney(limit - spent, money) + " left"}
+          </span>
         </p>
         <p className="changeNote" role="status">
           {change && change.added.length > 0 && (
@@ -379,9 +395,11 @@ const BudgetPlanner = defineComponent({
         <div className="plannerFoot">
           <div>
             <span>
-              {chosen.length} {chosen.length === 1 ? "game" : "games"} · <b>{formatMoney(spent, money)}</b>
+              {chosen.length} {countWord} · <b {...whereNote(spentNote)}>{formatMoney(spent, money)}</b>
             </span>
-            <small>{formatMoney(saved, money)} saved against full price</small>
+            <small>
+              <span {...whereNote(savedNote)}>{formatMoney(saved, money)}</span> saved against full price
+            </small>
           </div>
           {others > 0 && chosen.length > 0 ? (
             <div className="plannerActions">
@@ -1201,12 +1219,24 @@ const HaulCheck = defineComponent({
         <div className="stats">
           <div className="stat">
             <span className="statLabel">In your haul</span>
-            <strong>{rows.length}</strong>
+            <strong {...whereNote("Count of the games currently in your haul. Updates live as you add, swap or remove games.")}>
+              {rows.length}
+            </strong>
             <small>{rows.length === 1 ? "game" : "games"}</small>
           </div>
           <div className={"stat" + (left < 0 ? " warn" : "")}>
             <span className="statLabel">Total</span>
-            <strong>{formatMoney(total, money)}</strong>
+            <strong
+              {...whereNote(
+                "Sum of today's live Steam prices for the " +
+                  rows.length +
+                  " " +
+                  (rows.length === 1 ? "game" : "games") +
+                  " in your haul. No model wrote this total; it updates as your haul changes.",
+              )}
+            >
+              {formatMoney(total, money)}
+            </strong>
             <small>
               {left < 0
                 ? formatMoney(-left, money) + " over your budget"
@@ -1215,13 +1245,25 @@ const HaulCheck = defineComponent({
           </div>
           <div className="stat">
             <span className="statLabel">You save</span>
-            <strong>{formatMoney(saved, money)}</strong>
+            <strong {...whereNote("Sum of today's live Steam discounts (full price minus sale price) across the games in your haul.")}>
+              {formatMoney(saved, money)}
+            </strong>
             <small>against full price</small>
           </div>
           {hours > 0 && (
             <div className="stat">
               <span className="statLabel">Playtime</span>
-              <strong>~{Math.round(hours)} h</strong>
+              <strong
+                {...whereNote(
+                  "Sum of the model's rough playtime estimates for " +
+                    timed.length +
+                    " of your " +
+                    rows.length +
+                    " games. This is an estimate, not store data.",
+                )}
+              >
+                ~{Math.round(hours)} h
+              </strong>
               <small>
                 A rough estimate{timed.length < rows.length ? " for " + timed.length + " of the " + rows.length + " games" : ""},
                 not store data. About {Math.max(Math.round(hours / 10), 1)} weeks at 10 hours a week.
@@ -1260,7 +1302,14 @@ const HaulCheck = defineComponent({
                 <b>{game.name}</b>
                 <small>{item?.props.role || kindOf(game) || game.tags[0] || "Added after this check"}</small>
               </span>
-              {(item?.props.hours ?? 0) > 0 && <span className="hours">~{Math.round(item!.props.hours!)} h</span>}
+              {(item?.props.hours ?? 0) > 0 && (
+                <span
+                  className="hours"
+                  {...whereNote("Rough playtime estimate written by the model for " + game.name + ", not read from Steam.")}
+                >
+                  ~{Math.round(item!.props.hours!)} h
+                </span>
+              )}
               <PriceTag game={game} />
               <a className="ghost" href={game.url} target="_blank" rel="noreferrer">
                 Open on Steam <Icon name="out" size={12} />
@@ -1299,7 +1348,11 @@ const HaulCheck = defineComponent({
                     </div>
                     <p>{item.props.why}</p>
                     <div className="swapFoot">
-                      <span>
+                      <span
+                        {...(change !== 0
+                          ? whereNote("Difference between today's live Steam prices for the games added and the game dropped in this swap.")
+                          : {})}
+                      >
                         {change === 0
                           ? "Same money"
                           : change < 0
