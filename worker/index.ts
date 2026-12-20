@@ -153,7 +153,7 @@ async function screen(request: Request, env: Env, ctx: ExecutionContext): Promis
   };
 
   // The home screen is laid out from the wishlist and the shopper's taste alone, so it never needs a model.
-  if (!question) return new Response(trickle(overviewScreen(games, input.taste)), { headers: streamHeaders("planner") });
+  if (!question) return new Response(trickle(overviewScreen(games, total, input.taste)), { headers: streamHeaders("planner") });
 
   // A follow-up depends on the screen it came from, so only fresh questions are reused.
   const key = env.LLM_API_KEY && !input.current ? await screenKey(env, input) : null;
@@ -172,7 +172,7 @@ async function screen(request: Request, env: Env, ctx: ExecutionContext): Promis
         .map((game) => priceHistory(game.appId).catch(() => null)),
     )
   ).filter((r) => !!r);
-  const context = { records, others, haul };
+  const context = { records, others, haul, total };
   const planned = (notice: string) =>
     new Response(trickle(planScreen(input, games, context)), { headers: streamHeaders("planner", notice) });
 

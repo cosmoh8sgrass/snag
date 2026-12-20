@@ -77,7 +77,7 @@ const SCREENS: [string, string, string][] = [
 
 for (const [label, question, block] of SCREENS)
   test("the planner's " + label + " screen is valid OpenUI Lang", () => {
-    const program = question ? planScreen(ask(question), WISHLIST) : overviewScreen(WISHLIST);
+    const program = question ? planScreen(ask(question), WISHLIST) : overviewScreen(WISHLIST, WISHLIST.length);
     const result = createParser(spec.schema, spec.root).parse(program);
     assert.ok(result.root, "no root component");
     assert.deepEqual(result.meta.errors, []);
@@ -163,10 +163,19 @@ test("a game that cannot run on the shopper's Steam Deck is a skip", () => {
 
 test("with a taste, the home screen opens on the games that suit it", () => {
   const taste = { tags: ["Action Roguelike"], play: "any" as const, length: "any" as const, deck: false };
-  const program = overviewScreen(SHELF, taste);
+  const program = overviewScreen(SHELF, SHELF.length, taste);
   valid(program);
   assert.match(program, /foryou = Shelf\("Picked for your taste", \[t0, t1\]\)/);
-  assert.ok(!overviewScreen(SHELF).includes("Picked for your taste"));
+  assert.ok(!overviewScreen(SHELF, SHELF.length).includes("Picked for your taste"));
+});
+
+test("the home screen of a long wishlist says only its top was counted", () => {
+  // A 5,673-game wishlist read "111 of 159 on your wishlist", as if Snag had miscounted it.
+  const program = overviewScreen(SHELF, 5673);
+  valid(program);
+  assert.match(program, new RegExp('Screen\\("\\d+ of your top ' + SHELF.length + ' wishlist games are on sale"'));
+  assert.match(program, /"of your top " \+ @Count\(list\.rows\) \+ ", 5,673 in all"/);
+  assert.match(overviewScreen(SHELF, SHELF.length), /"of " \+ @Count\(list\.rows\) \+ " on your wishlist"/);
 });
 
 test("a haul check lists the haul and swaps a doubled-up game for a new kind", () => {

@@ -60,13 +60,13 @@ function leads(items: [string, string][]): string[] {
   ];
 }
 
-function budgetScreen(games: Game[], budget: number, taste?: Taste): string {
+function budgetScreen(games: Game[], total: number, budget: number, taste?: Taste): string {
   const ranked = games
     .map((game, i) => ({ game, rank: i, value: score(game, i, taste) }))
     .filter((r) => r.game.priced && r.game.discount > 0)
     .sort((a, b) => b.value - a.value)
     .slice(0, 12);
-  if (!ranked.length) return overviewScreen(games, taste);
+  if (!ranked.length) return overviewScreen(games, total, taste);
   const top = ranked[0].game;
   const how = taste?.tags.length
     ? "Ranked for your taste, then by reviews and discount."
@@ -283,8 +283,11 @@ function giftScreen(question: string, budget: number): string {
   ].join("\n");
 }
 
-export function overviewScreen(games: Game[], taste?: Taste): string {
+export function overviewScreen(games: Game[], total: number, taste?: Taste): string {
   const onSale = games.filter((g) => g.discount > 0);
+  // Only the top of a long wishlist is priced, and the counts must say so or they read as a miscount.
+  const capped = total > games.length;
+  const whose = capped ? "your top " + games.length + " wishlist games" : "your wishlist games";
   const best = [...onSale].sort((a, b) => b.saving - a.saving)[0];
   // With a taste on file the home screen opens on what suits this shopper, not on the same list for everyone.
   const suited = games
@@ -294,7 +297,7 @@ export function overviewScreen(games: Game[], taste?: Taste): string {
     .slice(0, 4);
   const shelf = suited.length >= 2;
   return [
-    "root = Screen(" + q(onSale.length + " of your wishlist games are on sale") + ", " + q("Live prices from Steam. Tap Add on anything you want and it lands in your haul.") + ", [" + (shelf ? "foryou, " : "") + "stats, chart, grid, leads])",
+    "root = Screen(" + q(onSale.length + " of " + whose + " are on sale") + ", " + q("Live prices from Steam. Tap Add on anything you want and it lands in your haul.") + ", [" + (shelf ? "foryou, " : "") + "stats, chart, grid, leads])",
     ...(shelf
       ? [
           "foryou = Shelf(" + q("Picked for your taste") + ", [" + suited.map((_, i) => "t" + i).join(", ") + "])",
@@ -304,7 +307,9 @@ export function overviewScreen(games: Game[], taste?: Taste): string {
     'list = Query("wishlist", {}, {rows: []})',
     'sale = @Filter(list.rows, "discount", ">", 0)',
     "stats = Stats([s1, s2, s3])",
-    's1 = Stat("On sale", @Count(sale), "count", "of " + @Count(list.rows) + " on your wishlist")',
+    capped
+      ? 's1 = Stat("On sale", @Count(sale), "count", "of your top " + @Count(list.rows) + ' + q(", " + total.toLocaleString("en-US") + " in all") + ")"
+      : 's1 = Stat("On sale", @Count(sale), "count", "of " + @Count(list.rows) + " on your wishlist")',
     's2 = Stat("Buy all of them", @Sum(sale.price), "money", "at today\'s prices")',
     's3 = Stat("You would save", @Sum(sale.saving), "money", "against full price")',
     'top = @Sort(sale, "saving", "desc")',
@@ -326,6 +331,8 @@ export type PlanContext = {
   others?: Game[];
   /** The games in the haul, which may come from outside the wishlist. */
   haul?: Game[];
+  /** How many games the whole wishlist holds, when only its top was loaded. */
+  total?: number;
 };
 
 /** Picks a screen from the question's shape. The model does this far better; this keeps the app usable without one. */
@@ -351,7 +358,7 @@ export function planScreen(request: ScreenRequest, games: Game[], context: PlanC
     return dealsScreen(request.question, request.budget);
   if (/budget|buy|spend|afford|haul|plan|\d{3,}/.test(question)) {
     const asked = Number(question.match(/[\d,]{3,}/)?.[0]?.replace(/,/g, ""));
-    return budgetScreen(games, asked > 0 ? asked : request.budget, taste);
+    return budgetScreen(games, context.total ?? games.length, asked > 0 ? asked : request.budget, taste);
   }
-  return overviewScreen(games, taste);
+  return overviewScreen(games, context.total ?? games.length, taste);
 }
