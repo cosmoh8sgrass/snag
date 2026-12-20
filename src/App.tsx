@@ -1273,7 +1273,10 @@ function Onboarding(props: {
               {props.opening ? "Opening…" : "Open my wishlist"}
             </button>
           </div>
-          <small>Your wishlist must be public. Nothing is stored on a server and no sign-in is needed.</small>
+          <small>
+            Your wishlist must be public, and there is no sign-in. Your haul and saved screens stay in this browser.
+            The server keeps public Steam data and answers for a few hours, so a repeat question is quick.
+          </small>
         </form>
         {props.error && (
           <p className="failure" role="alert">
