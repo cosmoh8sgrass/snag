@@ -1091,12 +1091,13 @@ input[type="range"] {
   transition: opacity 0.2s;
 }
 
-/* The pin stays at full strength on a faded row: it is how a game that does not fit gets back in. */
+/* The pin stays at full strength on a faded row: it is how a game that does not fit gets back in.
+   Faded, not hidden: the shopper still reads the name and price to decide whether to pin it. */
 .plannerLines li.out > label,
 .plannerLines li.out > .price,
 .plannerLines li.skipped > label,
 .plannerLines li.skipped > .price {
-  opacity: 0.42;
+  opacity: 0.6;
 }
 
 .plannerLines li.pinned {
@@ -3283,7 +3284,7 @@ input[type="range"] {
   outline: none;
 }
 
-.whereCard header {
+.whereCard .whereHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3294,7 +3295,7 @@ input[type="range"] {
   text-transform: uppercase;
 }
 
-.whereCard header button {
+.whereCard .whereHead button {
   padding: 0 2px;
   border: 0;
   background: none;
@@ -3391,24 +3392,24 @@ input[type="range"] {
   }
 }
 
-.playersPanel > header {
+.playersPanel > .panelHead {
   display: flex;
   align-items: center;
   gap: 14px;
   margin-bottom: 14px;
 }
 
-.playersPanel > header img {
+.playersPanel > .panelHead img {
   width: 120px;
   border-radius: 8px;
 }
 
-.playersPanel > header div {
+.playersPanel > .panelHead div {
   flex: 1;
   min-width: 0;
 }
 
-.playersPanel > header small {
+.playersPanel > .panelHead small {
   color: var(--muted);
   font-size: 12px;
   font-weight: 700;
@@ -3416,13 +3417,13 @@ input[type="range"] {
   text-transform: uppercase;
 }
 
-.playersPanel > header h2 {
+.playersPanel > .panelHead h2 {
   margin: 2px 0 0;
   font-size: 22px;
   line-height: 1.2;
 }
 
-.playersPanel > header button {
+.playersPanel > .panelHead button {
   align-self: flex-start;
   padding: 0 4px;
   border: 0;

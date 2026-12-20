@@ -94,7 +94,7 @@ export function GameCard({ game, badge, children }: { game: Game; badge?: string
   const tags = [...(liked ? [liked] : []), ...game.tags.filter((tag) => tag !== liked)].slice(0, 3);
   return (
     <article className={"gameCard" + (plan.includes(game.appId) ? " picked" : "")}>
-      <a className="art" href={game.url} target="_blank" rel="noreferrer" aria-label={"Open " + game.name + " on Steam"}>
+      <a className="art" href={game.url} target="_blank" rel="noreferrer" aria-hidden="true" tabIndex={-1}>
         {game.image && <img src={game.image} alt="" loading="lazy" />}
         {badge && <span className="badge">{badge}</span>}
         {game.priced && game.discount > 0 && <span className="off">-{game.discount}%</span>}

@@ -209,12 +209,12 @@ export function WhereCard({ target, onClose }: { target: WhereTarget; onClose: (
       tabIndex={-1}
       style={place ?? { top: 0, left: 0, visibility: "hidden" }}
     >
-      <header>
+      <div className="whereHead">
         <span>Where this comes from</span>
         <button type="button" onClick={onClose} aria-label="Close">
           ×
         </button>
-      </header>
+      </div>
       {target.kind === "prop" ? (
         <PropSource target={target} />
       ) : target.kind === "note" ? (

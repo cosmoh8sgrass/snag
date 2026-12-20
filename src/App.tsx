@@ -733,7 +733,7 @@ export function App() {
                 </footer>
               </div>
               {showSource && (
-                <pre className="sourcePane" aria-label="OpenUI Lang source of this screen">
+                <pre className="sourcePane" aria-label="OpenUI Lang source of this screen" tabIndex={0}>
                   <code>{screen.program}</code>
                 </pre>
               )}
@@ -857,7 +857,7 @@ export function App() {
                         </span>
                       </small>
                     </span>
-                    <span className="pulse" aria-label="Running" />
+                    <span className="pulse" role="img" aria-label="Running" />
                   </li>
                 ))}
               </ul>
@@ -1243,7 +1243,7 @@ function Onboarding(props: {
 }) {
   const [profile, setProfile] = useState(() => saved<string | null>("profile", null) ?? "");
   return (
-    <div className="onboard">
+    <main className="onboard">
       <div className="hero">
         <span className="brand">
           <span className="mark">S</span> Snag
@@ -1285,6 +1285,6 @@ function Onboarding(props: {
         </button>
       </div>
       <Peek disabled={props.opening} onTry={(kind) => props.onOpen(null, kind)} />
-    </div>
+    </main>
   );
 }

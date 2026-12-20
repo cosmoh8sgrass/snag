@@ -761,7 +761,7 @@ function ThreadView(props: {
 /** What players say about any game on a card, with no model call: one Monid search, then its top thread. */
 function PlayersPanel({ game, onClose }: { game: Game; onClose: () => void }) {
   const { tool } = useHaul();
-  const panel = useRef<HTMLElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const [threads, setThreads] = useState<Thread[] | "failed" | null>(null);
   useEffect(() => {
     let live = true;
@@ -792,8 +792,8 @@ function PlayersPanel({ game, onClose }: { game: Game; onClose: () => void }) {
     };
   }, [onClose]);
   return createPortal(
-    <aside ref={panel} className="playersPanel" role="dialog" aria-label={"What players say about " + game.name} tabIndex={-1}>
-      <header>
+    <div ref={panel} className="playersPanel" role="dialog" aria-label={"What players say about " + game.name} tabIndex={-1}>
+      <div className="panelHead">
         {game.capsule && <img src={game.capsule} alt="" />}
         <div>
           <small>What players say</small>
@@ -802,7 +802,7 @@ function PlayersPanel({ game, onClose }: { game: Game; onClose: () => void }) {
         <button type="button" onClick={onClose} aria-label="Close">
           ×
         </button>
-      </header>
+      </div>
       {threads === "failed" ? (
         <p className="note info">Reddit could not be searched right now. Try again in a moment.</p>
       ) : (
@@ -816,7 +816,7 @@ function PlayersPanel({ game, onClose }: { game: Game; onClose: () => void }) {
         />
       )}
       <p className="panelNote">Found and read through Monid. Each lookup shows on the Data receipt as it runs.</p>
-    </aside>,
+    </div>,
     document.body,
   );
 }
