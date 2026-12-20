@@ -171,13 +171,17 @@ const DealGrid = defineComponent({
       return <p className="empty">{props.empty ?? "Nothing matches."}</p>;
     }
     return (
-      <div className={"grid" + (loading ? " refreshing" : "")}>
-        {games.map((game) => (
-          <GameCard game={game} key={game.appId}>
-            {game.blurb && <p className="reason clamp">{game.blurb}</p>}
-          </GameCard>
-        ))}
-      </div>
+      <section>
+        {/* Each card names its game in an h3, so a screen reader needs a level-two heading above them. */}
+        <h2 className="visuallyHidden">Games</h2>
+        <div className={"grid" + (loading ? " refreshing" : "")}>
+          {games.map((game) => (
+            <GameCard game={game} key={game.appId}>
+              {game.blurb && <p className="reason clamp">{game.blurb}</p>}
+            </GameCard>
+          ))}
+        </div>
+      </section>
     );
   },
 });
