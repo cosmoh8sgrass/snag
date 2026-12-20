@@ -87,6 +87,15 @@ test("the thread opened first asks the shopper's question and has many answers",
   assert.equal(ranked.at(-1)?.title, "After 20 hours, here is my honest review of Hades II");
 });
 
+test("a thread about a console port or a DLC ranks below one about the game a Steam buyer gets", () => {
+  const onSwitch = { ...thread("Is Cult of the Lamb on Switch 2 worth it?", 16), game: "Cult of the Lamb" };
+  const onXbox = { ...thread("Is Cult of the Lamb worth it?", 40), game: "Cult of the Lamb", source: "r/xbox" };
+  const dlc = { ...thread("is the cult of the lamb dlc worth it?", 30), game: "Cult of the Lamb" };
+  const plainAsk = { ...thread("Is Cult of the Lamb worth it?", 12), game: "Cult of the Lamb" };
+  assert.equal(bestFirst([onSwitch, onXbox, dlc, plainAsk], "worth it")[0], plainAsk);
+  assert.equal(bestFirst([dlc, plainAsk], "is the dlc worth it")[0], dlc, "unless the shopper asked about the DLC");
+});
+
 const comment = (author: string, html: string) => ({
   author,
   link: "https://www.reddit.com/r/x/comments/1/t/" + author.slice(2) + "/",

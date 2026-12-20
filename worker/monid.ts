@@ -153,18 +153,32 @@ function toThread(post: RedditPost, names: string[], about: (title: string) => b
   };
 }
 
+const CONSOLE = /\b(switch|ps4|ps5|playstation|xbox|nintendo|mobile|ios|android|iphone)\b/;
+const CONSOLE_SUBREDDIT = /^(nintendo|switch|ps4|ps5|playstation|xbox|iosgaming|androidgaming|mobilegaming)/i;
+const PC = /\b(pc|steam|deck)\b/;
+const ADD_ON = /\b(dlc|expansion|season pass)\b/;
+
 /**
  * The thread to open first is one that asks the shopper's own question and drew many answers.
  * Search relevance alone often puts a long personal review with few replies on top.
  */
 export function bestFirst(threads: Thread[], topic: string): Thread[] {
   const wanted = plain(topic).split(" ").filter((word) => word.length >= 4);
+  const askedAboutAddOn = ADD_ON.test(plain(topic));
+  // The shopper buys the game on Steam. A thread about a console port weighs that console's frame rate
+  // and price, and one about a DLC weighs the DLC.
+  const offTopic = (thread: Thread) => {
+    const title = (" " + plain(thread.title) + " ").replace(" " + plain(thread.game) + " ", " ");
+    const console = (CONSOLE.test(title) || CONSOLE_SUBREDDIT.test(thread.source.slice(2))) && !PC.test(title);
+    return console || (ADD_ON.test(title) && !askedAboutAddOn);
+  };
   const score = (thread: Thread) => {
     const title = plain(thread.title);
     return (
       (wanted.some((word) => title.includes(word)) ? 2 : 0) +
       (thread.title.includes("?") ? 1 : 0) +
-      Math.min(Math.log10(thread.replies + 1), 2.5)
+      Math.min(Math.log10(thread.replies + 1), 2.5) -
+      (offTopic(thread) ? 3 : 0)
     );
   };
   return threads
@@ -195,7 +209,7 @@ export async function playerVoices(
   if (!env.MONID_API_KEY) return { rows: [], receipts: [], notice: NO_KEY };
   const name = spokenNames(game.slice(0, 120))[0];
   const query = ('"' + name + '" ' + topic).trim().slice(0, 160);
-  const { value, hit, ms } = await shared(env, "threads-v5-" + query.toLowerCase(), WEEK, async () => {
+  const { value, hit, ms } = await shared(env, "threads-v6-" + query.toLowerCase(), WEEK, async () => {
     const [{ output, usd }, listed] = await Promise.all([
       run(env, {
         ...SEARCH,
