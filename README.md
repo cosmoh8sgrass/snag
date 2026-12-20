@@ -6,6 +6,10 @@ Snag is a Steam sale copilot. Paste a Steam profile, or use the sample wishlist,
 
 **Try it:** https://getsnag.pages.dev (no account needed, pick "Try a sample wishlist").
 
+**The demo, 69 seconds:**
+
+https://github.com/user-attachments/assets/e8e653bb-7edd-4b1b-807a-750e993891ac
+
 A minute with it:
 
 1. Tap **Is Terraria worth it?** You get a verdict, the price record, what Reddit players said and a YouTube review. Tap a moment under the video and the review plays from there.
@@ -22,8 +26,8 @@ Built by cosmo for [Burn The Chat](https://www.burnthechat.com), the OpenUI buil
 
 | You ask | You get |
 | --- | --- |
-| What should I buy with $60? | A budget planner. Drag the budget and the picks refit on the spot. Pin a must-have and the rest is refit around it for the best value. One tap adds them to your haul, or makes them your haul when it already holds other games. Anything that takes games out can be undone. |
-| Is this game worth it, or should I wait? | A buy, wait or skip verdict, today's price against the lowest price on record, and what players said: reasons to buy and reasons to wait, each linked to the Reddit comment it comes from. Then a YouTube review with the moments that answer your question: tap one and the video plays from there. Works for any game on Steam, not only your wishlist. |
+| What should I buy with $60? | A budget planner. Drag the budget and the picks refit on the spot. Pin a must-have and the rest is refit around it for the best value, and a line names what came in and what went out. One tap adds them to your haul, or makes them your haul when it already holds other games. Anything that takes games out can be undone. |
+| Is this game worth it, or should I wait? | A buy, wait or skip verdict, today's price against the lowest price on record, and what players said: reasons to buy and reasons to wait, each linked to the Reddit comment it comes from. Then a YouTube review with the moments that answer your question: tap one and the video plays from there. Works for any game on Steam, not only your wishlist. The speech bubble on any game card opens the same Reddit summary in a side panel, without a new screen. |
 | Check my haul | What each game adds, the total against your budget, a rough playtime, games of the same kind flagged, and swaps you apply with one tap. |
 | Pick a gift for a friend | Their wishlist at your prices. Paste their profile, set a budget, and switch between everything, on sale, games you both want and co-op games. A sample friend is built in. |
 | Compare these two | A side by side table and one verdict. Either game can be one you have not wishlisted. |
