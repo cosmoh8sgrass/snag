@@ -141,9 +141,9 @@ export async function getGames(ids: number[], cc: string): Promise<Game[]> {
 export function moneyFrom(games: Game[]): Money {
   const sample = games.find((g) => g.priced && /\d/.test(g.priceText))?.priceText;
   const match = sample?.match(/^([^\d]*)([\d.,\s]+?)([^\d]*)$/);
-  if (!match) return { prefix: "$", suffix: "", decimals: 2 };
-  const fraction = match[2].match(/[.,](\d{1,2})$/);
-  return { prefix: match[1], suffix: match[3], decimals: fraction ? fraction[1].length : 0 };
+  if (!match) return { prefix: "$", suffix: "", decimals: 2, comma: false };
+  const fraction = match[2].match(/([.,])(\d{1,2})$/);
+  return { prefix: match[1], suffix: match[3], decimals: fraction ? fraction[2].length : 0, comma: fraction?.[1] === "," };
 }
 
 function xmlField(xml: string, tag: string): string {

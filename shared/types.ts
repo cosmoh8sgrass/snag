@@ -1,5 +1,6 @@
 /** How Steam prints money in one region, read off a formatted price. */
-export type Money = { prefix: string; suffix: string; decimals: number };
+/** How a region writes prices. `comma` is true where Steam writes cents after a comma, as in "17,39€". */
+export type Money = { prefix: string; suffix: string; decimals: number; comma: boolean };
 
 export type Deck = "verified" | "playable" | "unsupported" | "unknown";
 

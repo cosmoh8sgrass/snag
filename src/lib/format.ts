@@ -4,7 +4,8 @@ import type { Money } from "../../shared/types.ts";
 export function formatMoney(amount: number, money: Money): string {
   const whole = Number.isInteger(amount) || money.decimals === 0;
   const digits = whole ? 0 : money.decimals;
-  const text = Math.abs(amount).toLocaleString("en-US", {
+  // Totals sit next to Steam's own prices, so they follow its separators: "1.105,27€" beside "17,39€".
+  const text = Math.abs(amount).toLocaleString(money.comma ? "de-DE" : "en-US", {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   });

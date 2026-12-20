@@ -9,18 +9,28 @@ import { moneyFrom, reviewScore } from "../worker/steam.ts";
 const priced = (priceText: string) => [{ priced: true, priceText } as Game];
 
 test("the currency format is read off a price Steam formatted", () => {
-  assert.deepEqual(moneyFrom(priced("$9.99")), { prefix: "$", suffix: "", decimals: 2 });
-  assert.deepEqual(moneyFrom(priced("₹ 1,300")), { prefix: "₹ ", suffix: "", decimals: 0 });
-  assert.deepEqual(moneyFrom(priced("34.49 AED")), { prefix: "", suffix: " AED", decimals: 2 });
-  assert.deepEqual(moneyFrom(priced("14,79€")), { prefix: "", suffix: "€", decimals: 2 });
-  assert.deepEqual(moneyFrom(priced("¥ 1,200")), { prefix: "¥ ", suffix: "", decimals: 0 });
+  assert.deepEqual(moneyFrom(priced("$9.99")), { prefix: "$", suffix: "", decimals: 2, comma: false });
+  assert.deepEqual(moneyFrom(priced("₹ 1,300")), { prefix: "₹ ", suffix: "", decimals: 0, comma: false });
+  assert.deepEqual(moneyFrom(priced("34.49 AED")), { prefix: "", suffix: " AED", decimals: 2, comma: false });
+  assert.deepEqual(moneyFrom(priced("14,79€")), { prefix: "", suffix: "€", decimals: 2, comma: true });
+  assert.deepEqual(moneyFrom(priced("¥ 1,200")), { prefix: "¥ ", suffix: "", decimals: 0, comma: false });
+  assert.deepEqual(moneyFrom(priced("R$ 199,99")), { prefix: "R$ ", suffix: "", decimals: 2, comma: true });
+  assert.deepEqual(moneyFrom(priced("Mex$ 1,299.00")), { prefix: "Mex$ ", suffix: "", decimals: 2, comma: false });
 });
 
 test("computed amounts are printed in the region's format", () => {
-  assert.equal(formatMoney(1585.56, { prefix: "", suffix: " AED", decimals: 2 }), "1,585.56 AED");
-  assert.equal(formatMoney(200, { prefix: "", suffix: " AED", decimals: 2 }), "200 AED");
-  assert.equal(formatMoney(1299.5, { prefix: "₹ ", suffix: "", decimals: 0 }), "₹ 1,300");
-  assert.equal(formatMoney(-25.5, { prefix: "$", suffix: "", decimals: 2 }), "-$25.50");
+  assert.equal(formatMoney(1585.56, { prefix: "", suffix: " AED", decimals: 2, comma: false }), "1,585.56 AED");
+  assert.equal(formatMoney(200, { prefix: "", suffix: " AED", decimals: 2, comma: false }), "200 AED");
+  assert.equal(formatMoney(1299.5, { prefix: "₹ ", suffix: "", decimals: 0, comma: false }), "₹ 1,300");
+  assert.equal(formatMoney(-25.5, { prefix: "$", suffix: "", decimals: 2, comma: false }), "-$25.50");
+});
+
+test("a region that writes cents after a comma gets its totals written the same way", () => {
+  // The Eurozone plan read "58.89€ on 8 games" right above Steam's "17,39€".
+  const euro = moneyFrom(priced("17,39€"));
+  assert.equal(formatMoney(58.89, euro), "58,89€");
+  assert.equal(formatMoney(1105.27, euro), "1.105,27€");
+  assert.equal(formatMoney(60, euro), "60€");
 });
 
 test("a handful of perfect reviews does not outrank a game hundreds of thousands love", () => {
