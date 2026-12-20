@@ -296,8 +296,10 @@ export function overviewScreen(games: Game[], total: number, taste?: Taste): str
     .sort((a, b) => score(b.game, b.rank, taste) - score(a.game, a.rank, taste))
     .slice(0, 4);
   const shelf = suited.length >= 2;
+  // Without a taste shelf above the stats, put the deal cards ahead of the savings chart so games show above the fold.
+  const blocks = shelf ? "foryou, stats, chart, grid, leads" : "stats, grid, chart, leads";
   return [
-    "root = Screen(" + q(onSale.length + " of " + whose + " are on sale") + ", " + q("Live prices from Steam. Tap Add on anything you want and it lands in your haul.") + ", [" + (shelf ? "foryou, " : "") + "stats, chart, grid, leads])",
+    "root = Screen(" + q(onSale.length + " of " + whose + " are on sale") + ", " + q("Live prices from Steam. Tap Add on anything you want and it lands in your haul.") + ", [" + blocks + "])",
     ...(shelf
       ? [
           "foryou = Shelf(" + q("Picked for your taste") + ", [" + suited.map((_, i) => "t" + i).join(", ") + "])",

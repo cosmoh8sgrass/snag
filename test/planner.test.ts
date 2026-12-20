@@ -166,7 +166,10 @@ test("with a taste, the home screen opens on the games that suit it", () => {
   const program = overviewScreen(SHELF, SHELF.length, taste);
   valid(program);
   assert.match(program, /foryou = Shelf\("Picked for your taste", \[t0, t1\]\)/);
-  assert.ok(!overviewScreen(SHELF, SHELF.length).includes("Picked for your taste"));
+  assert.match(program, /\[foryou, stats, chart, grid, leads\]/);
+  const plain = overviewScreen(SHELF, SHELF.length);
+  assert.ok(!plain.includes("Picked for your taste"));
+  assert.match(plain, /\[stats, grid, chart, leads\]/);
 });
 
 test("the home screen of a long wishlist says only its top was counted", () => {
