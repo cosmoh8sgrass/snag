@@ -216,6 +216,8 @@ function usePlanChange(chosen: number[]) {
   return { change, touch };
 }
 
+const ids = (value: unknown): number[] => (Array.isArray(value) ? value.filter(Number.isInteger) : []);
+
 const BudgetPlanner = defineComponent({
   name: "BudgetPlanner",
   description:
@@ -225,8 +227,13 @@ const BudgetPlanner = defineComponent({
     const { money, store, addToPlan, replacePlan, plan } = useHaul();
     useSyncExternalStore(store.subscribe, store.snapshot);
     const budget = useStateField("budget", props.budget);
-    const [skipped, setSkipped] = useState<number[]>([]);
-    const [pinned, setPinned] = useState<number[]>([]);
+    // Kept in the screen's state rather than React state, so a saved screen reopens with its pins and skips.
+    const skipField = useStateField("planner skips");
+    const pinField = useStateField("planner pins");
+    const skipped = ids(skipField.value);
+    const pinned = ids(pinField.value);
+    const setSkipped = (next: (list: number[]) => number[]) => skipField.setValue(next(skipped));
+    const setPinned = (next: (list: number[]) => number[]) => pinField.setValue(next(pinned));
     const picks = (props.picks ?? [])
       .filter((pick) => pick?.props && Number.isInteger(pick.props.appId))
       .filter((pick, i, list) => list.findIndex((other) => other.props.appId === pick.props.appId) === i);
