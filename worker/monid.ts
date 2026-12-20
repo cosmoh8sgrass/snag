@@ -172,12 +172,20 @@ export function bestFirst(threads: Thread[], topic: string): Thread[] {
     const console = (CONSOLE.test(title) || CONSOLE_SUBREDDIT.test(thread.source.slice(2))) && !PC.test(title);
     return console || (ADD_ON.test(title) && !askedAboutAddOn);
   };
+  // Players in the game's own subreddit talk about the game. Another game's subreddit names it in passing,
+  // and its answers are about that other game.
+  const atHome = (thread: Thread) => {
+    const squash = (text: string) => plain(text).replace(/ /g, "");
+    const name = squash(thread.game);
+    return [name, name + "game", name + "thegame"].includes(squash(thread.source.slice(2)));
+  };
   const score = (thread: Thread) => {
     const title = plain(thread.title);
     return (
       (wanted.some((word) => title.includes(word)) ? 2 : 0) +
       (thread.title.includes("?") ? 1 : 0) +
-      Math.min(Math.log10(thread.replies + 1), 2.5) -
+      Math.min(Math.log10(thread.replies + 1), 2.5) +
+      (atHome(thread) ? 1 : 0) -
       (offTopic(thread) ? 3 : 0)
     );
   };
@@ -209,7 +217,7 @@ export async function playerVoices(
   if (!env.MONID_API_KEY) return { rows: [], receipts: [], notice: NO_KEY };
   const name = spokenNames(game.slice(0, 120))[0];
   const query = ('"' + name + '" ' + topic).trim().slice(0, 160);
-  const { value, hit, ms } = await shared(env, "threads-v6-" + query.toLowerCase(), WEEK, async () => {
+  const { value, hit, ms } = await shared(env, "threads-v7-" + query.toLowerCase(), WEEK, async () => {
     const [{ output, usd }, listed] = await Promise.all([
       run(env, {
         ...SEARCH,

@@ -96,6 +96,22 @@ test("a thread about a console port or a DLC ranks below one about the game a St
   assert.equal(bestFirst([dlc, plainAsk], "is the dlc worth it")[0], dlc, "unless the shopper asked about the DLC");
 });
 
+test("a thread in the game's own subreddit ranks above one in another game's subreddit that names it in passing", () => {
+  // From a real search for Disco Elysium "worth it": the r/outerwilds thread asks why Outer Wilds fans are not
+  // pointed at Disco Elysium, and its answers are about Outer Wilds.
+  const game = "Disco Elysium";
+  const elsewhere = { ...thread("A note on reccos post OW - why don't I see Disco Elysium recommended?", 39), game, source: "r/outerwilds" };
+  const writing = {
+    ...thread("Why does Disco Elysium's writing still resonate with me years later, while so many AAA games make me want to skip every line of dialogue?", 35),
+    game,
+    source: "r/DiscoElysium",
+  };
+  const success = { ...thread("The secret of Disco Elysium's success.", 542), game, source: "r/DiscoElysium" };
+  assert.notEqual(bestFirst([elsewhere, writing, success], "worth it")[0], elsewhere);
+  const asked = { ...thread("Is Disco Elysium worth it?", 20), game, source: "r/patientgamers" };
+  assert.equal(bestFirst([success, asked], "worth it")[0], asked, "a thread that asks the question still wins");
+});
+
 const comment = (author: string, html: string) => ({
   author,
   link: "https://www.reddit.com/r/x/comments/1/t/" + author.slice(2) + "/",
